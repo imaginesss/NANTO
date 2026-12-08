@@ -5,7 +5,10 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig({
+  base: '/NANTO/',
+  // conserva el resto de tu configuración
+}); => {
   return {
     base: '/NANTO/',
     plugins: [

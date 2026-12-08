@@ -25,13 +25,13 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: '/',
-          name: 'NANTO',
-          short_name: 'NANTO',
+          id: '/NANTO/',
+          name: 'Nanto',
+          short_name: 'Nanto',
           description:
             'Espacio de escritura creativa, biblioteca, personajes, universos, cronologías y mapas narrativos.',
-          start_url: '/',
-          scope: '/',
+          start_url: '/NANTO/',
+          scope: '/NANTO/',
           display: 'standalone',
           orientation: 'any',
           theme_color: '#000000',

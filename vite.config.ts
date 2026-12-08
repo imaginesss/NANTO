@@ -8,9 +8,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   return {
     base: '/NANTO/',
-     plugins: 
-    [react()],
-  
+    plugins: [
+      react(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',

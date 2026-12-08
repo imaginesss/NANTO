@@ -30,6 +30,7 @@ import {
   TimelineItemMeta,
   WorldTuple,
 } from '../types/nanto';
+import { sanitizeSocialLinks } from './socialLinks';
 import { allWordCount, createEmptyData, normalizeNantoData } from './nantoUtils';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
@@ -186,11 +187,19 @@ function buildProfileEditFields(
 ) {
   const p = data.profile;
   const rawAvatar = p?.avatar || fallbackAvatar || '';
+  const rawBanner = p?.banner || '';
   return stripUndefined({
     name: clampStr(p?.name || fallbackName || '', 60),
     handle: clampStr((p?.handle || '').replace(/^@+/, ''), 32),
     bio: clampStr(p?.bio || '', 220),
     avatar: rawAvatar.length <= 120000 ? rawAvatar : '',
+    banner: rawBanner.length <= 240000 ? rawBanner : '',
+    bannerPreset: clampStr(p?.bannerPreset || 'obsidian_gold', 30),
+    avatarFrame: clampStr(p?.avatarFrame || 'classic', 30),
+    profileOrnament: clampStr(p?.profileOrnament || 'none', 30),
+    accentColor: clampStr(p?.accentColor || 'gold', 20),
+    profileTitle: clampStr(p?.profileTitle || '', 48),
+    socialLinks: sanitizeSocialLinks(p?.socialLinks) || {},
     worksCount: clampNum(data.p.length, 0, 5000, 0),
     totalWords: clampNum(allWordCount(data), 0, 50000000, 0),
   });
@@ -229,6 +238,12 @@ function buildProjectFields(project: Project, order: number) {
     g: clampStr(project.g || '', 80),
     u: clampStr(project.u || 'Canon', 40),
     f: clampStr(project.f || 'Historia larga', 40),
+    mode:
+      project.mode === 'manhwa_texto' ||
+      project.mode === 'manhwa_imagen' ||
+      project.mode === 'texto'
+        ? project.mode
+        : undefined,
     st: clampStr(project.st || 'En progreso', 30),
     visibility: project.visibility === 'public' ? 'public' : 'private',
     tags: clampStr(project.tags || '', 300),
@@ -239,6 +254,81 @@ function buildProjectFields(project: Project, order: number) {
     gl,
     links,
     w: cleanWorld,
+    adv:
+      project.adv && typeof project.adv === 'object'
+        ? stripUndefined({
+            canonEntries: Array.isArray(project.adv.canonEntries)
+              ? project.adv.canonEntries.slice(0, 200).map((ce) =>
+                  stripUndefined({
+                    id: clampStr(ce.id, 64),
+                    title: clampStr(ce.title, 140),
+                    category: ce.category,
+                    status: ce.status,
+                    summary: clampStr(ce.summary || '', 1500),
+                    chapterRef: ce.chapterRef
+                      ? clampStr(ce.chapterRef, 120)
+                      : undefined,
+                    notes: ce.notes ? clampStr(ce.notes, 1000) : undefined,
+                  })
+                )
+              : undefined,
+            chapterCanon: project.adv.chapterCanon,
+            chapterTension: project.adv.chapterTension,
+            snapshots: Array.isArray(project.adv.snapshots)
+              ? project.adv.snapshots.slice(0, 30).map((sn) =>
+                  stripUndefined({
+                    id: clampStr(sn.id, 64),
+                    chapterIdx: clampNum(sn.chapterIdx, 0, 2000, 0),
+                    chapterTitle: clampStr(sn.chapterTitle, 140),
+                    label: clampStr(sn.label, 80),
+                    text: clampStr(sn.text || '', 25000),
+                    wordCount: clampNum(sn.wordCount, 0, 500000, 0),
+                    createdAt: clampStr(sn.createdAt || '', 40),
+                  })
+                )
+              : undefined,
+            labScratchpad: project.adv.labScratchpad
+              ? clampStr(project.adv.labScratchpad, 8000)
+              : undefined,
+            clues: Array.isArray(project.adv.clues)
+              ? project.adv.clues.slice(0, 150).map((cl) =>
+                  stripUndefined({
+                    id: clampStr(cl.id, 64),
+                    title: clampStr(cl.title, 140),
+                    kind: cl.kind,
+                    status: cl.status,
+                    notes: clampStr(cl.notes || '', 1200),
+                    plantedChapter: cl.plantedChapter
+                      ? clampStr(cl.plantedChapter, 120)
+                      : undefined,
+                    revealChapter: cl.revealChapter
+                      ? clampStr(cl.revealChapter, 120)
+                      : undefined,
+                    linkedCharacters: Array.isArray(cl.linkedCharacters)
+                      ? cl.linkedCharacters
+                          .slice(0, 20)
+                          .map((n) => clampStr(String(n), 80))
+                      : undefined,
+                    x: clampNum(cl.x, 0, 2000, 120),
+                    y: clampNum(cl.y, 0, 2000, 120),
+                    color: clampStr(cl.color || '#D8C56A', 20),
+                  })
+                )
+              : undefined,
+            clueLinks: Array.isArray(project.adv.clueLinks)
+              ? project.adv.clueLinks.slice(0, 200).map((lk) =>
+                  stripUndefined({
+                    id: clampStr(lk.id, 64),
+                    fromId: clampStr(lk.fromId, 64),
+                    toId: clampStr(lk.toId, 64),
+                    label: lk.label ? clampStr(lk.label, 80) : undefined,
+                    style: lk.style === 'dashed' ? 'dashed' : 'solid',
+                    color: lk.color ? clampStr(lk.color, 20) : undefined,
+                  })
+                )
+              : undefined,
+          })
+        : undefined,
   });
 }
 
@@ -251,6 +341,39 @@ function buildChapterFields(chapter: Chapter, order: number) {
         blk.img !== undefined && blk.img.length <= 150000 ? blk.img : undefined,
       al: blk.al,
       ind: blk.ind,
+      bubbles:
+        Array.isArray(blk.bubbles) && blk.bubbles.length > 0
+          ? blk.bubbles.slice(0, 40).map((bub) =>
+              stripUndefined({
+                id: clampStr(bub.id || '', 64),
+                text: clampStr(bub.text || '', 600),
+                speaker: bub.speaker ? clampStr(bub.speaker, 80) : undefined,
+                x: clampNum(bub.x, 0, 100, 50),
+                y: clampNum(bub.y, 0, 100, 20),
+                style:
+                  bub.style === 'thought' ||
+                  bub.style === 'shout' ||
+                  bub.style === 'narration' ||
+                  bub.style === 'sfx'
+                    ? bub.style
+                    : 'speech',
+                color: bub.color ? clampStr(bub.color, 20) : undefined,
+              })
+            )
+          : undefined,
+      caption: blk.caption ? clampStr(blk.caption, 600) : undefined,
+      sfx: blk.sfx ? clampStr(blk.sfx, 120) : undefined,
+      panelGap:
+        blk.panelGap === 'tight' ||
+        blk.panelGap === 'normal' ||
+        blk.panelGap === 'dramatic'
+          ? blk.panelGap
+          : undefined,
+      panelWidth:
+        blk.panelWidth === 'full' || blk.panelWidth === 'inset'
+          ? blk.panelWidth
+          : undefined,
+      artId: blk.artId ? clampStr(blk.artId, 80) : undefined,
     })
   );
   const pins = (chapter.pins || []).slice(0, 100).map((pin) =>
@@ -271,6 +394,12 @@ function buildChapterFields(chapter: Chapter, order: number) {
     pins,
     act: clampStr(chapter.act || '', 80),
     s: clampStr(chapter.s || 'Borrador', 30),
+    mode:
+      chapter.mode === 'texto' ||
+      chapter.mode === 'manhwa_texto' ||
+      chapter.mode === 'manhwa_imagen'
+        ? chapter.mode
+        : undefined,
     n: clampStr(chapter.n || '', 12000),
     e: clampStr(chapter.e || '', 8000),
   });
@@ -566,6 +695,12 @@ export async function loadCloudData(uid: string): Promise<CloudLoadResult> {
         pins: Array.isArray(cd.pins) ? cd.pins : [],
         act: typeof cd.act === 'string' && cd.act ? cd.act : undefined,
         s: typeof cd.s === 'string' && cd.s ? cd.s : 'Borrador',
+        mode:
+          cd.mode === 'texto' ||
+          cd.mode === 'manhwa_texto' ||
+          cd.mode === 'manhwa_imagen'
+            ? cd.mode
+            : undefined,
         n: typeof cd.n === 'string' ? cd.n : '',
         e: typeof cd.e === 'string' ? cd.e : '',
       };
@@ -591,6 +726,12 @@ export async function loadCloudData(uid: string): Promise<CloudLoadResult> {
       g: typeof pd.g === 'string' ? pd.g : '',
       u: typeof pd.u === 'string' ? pd.u : 'Canon',
       f: typeof pd.f === 'string' ? pd.f : 'Historia larga',
+      mode:
+        pd.mode === 'texto' ||
+        pd.mode === 'manhwa_texto' ||
+        pd.mode === 'manhwa_imagen'
+          ? pd.mode
+          : undefined,
       st: typeof pd.st === 'string' ? pd.st : 'En progreso',
       visibility: pd.visibility === 'public' ? 'public' : 'private',
       tags: typeof pd.tags === 'string' ? pd.tags : '',
@@ -605,6 +746,7 @@ export async function loadCloudData(uid: string): Promise<CloudLoadResult> {
       gl: Array.isArray(pd.gl) ? pd.gl : [],
       links,
       w: pd.w && typeof pd.w === 'object' ? pd.w : {},
+      adv: pd.adv && typeof pd.adv === 'object' ? pd.adv : undefined,
     };
     inventory.hashes.set(
       `proj:${pDoc.id}`,
@@ -719,6 +861,32 @@ export async function loadCloudData(uid: string): Promise<CloudLoadResult> {
       typeof profileData?.avatar === 'string' && profileData.avatar
         ? profileData.avatar
         : undefined,
+    banner:
+      typeof profileData?.banner === 'string' && profileData.banner
+        ? profileData.banner
+        : undefined,
+    bannerPreset:
+      typeof profileData?.bannerPreset === 'string' && profileData.bannerPreset
+        ? (profileData.bannerPreset as LocalProfile['bannerPreset'])
+        : undefined,
+    avatarFrame:
+      typeof profileData?.avatarFrame === 'string' && profileData.avatarFrame
+        ? (profileData.avatarFrame as LocalProfile['avatarFrame'])
+        : undefined,
+    profileOrnament:
+      typeof profileData?.profileOrnament === 'string' &&
+      profileData.profileOrnament
+        ? (profileData.profileOrnament as LocalProfile['profileOrnament'])
+        : undefined,
+    accentColor:
+      typeof profileData?.accentColor === 'string' && profileData.accentColor
+        ? (profileData.accentColor as LocalProfile['accentColor'])
+        : undefined,
+    profileTitle:
+      typeof profileData?.profileTitle === 'string' && profileData.profileTitle
+        ? profileData.profileTitle
+        : undefined,
+    socialLinks: sanitizeSocialLinks(profileData?.socialLinks),
   };
 
   const reconstructed = normalizeNantoData({

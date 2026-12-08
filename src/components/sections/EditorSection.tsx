@@ -12,6 +12,7 @@ import {
   SectionId,
   StickyPin,
   TextAlign,
+  WritingMode,
 } from '../../types/nanto';
 import {
   blocksToPlainText,
@@ -27,6 +28,14 @@ import {
   WorldFoldersView,
 } from './EditorSubViews';
 import { EditorToolbar, ExtraToolbarPanel } from './EditorToolbar';
+import { ComicManhwaView } from './ComicManhwaView';
+import { ArrowLeft, LayoutGrid, PenLine } from 'lucide-react';
+import {
+  CanonView,
+  DetectiveBoardView,
+  WritingLabView,
+} from './AdvancedToolsView';
+import { ProjectMenuView } from './ProjectMenuView';
 
 interface EditorSectionProps {
   data: NantoData;
@@ -37,6 +46,7 @@ interface EditorSectionProps {
   onOpenNewProject: () => void;
   onNavigate: (section: SectionId) => void;
   onOpenCharacter?: (name: string) => void;
+  onOpenStudio?: (openArtId?: string) => void;
   onEditorFocusChange: (focused: boolean) => void;
 }
 
@@ -49,6 +59,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   onOpenNewProject,
   onNavigate,
   onOpenCharacter,
+  onOpenStudio,
   onEditorFocusChange,
 }) => {
   const project = data.p[data.cur];
@@ -440,72 +451,144 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       ref={editorAreaRef}
       className="max-w-4xl w-full mx-auto flex flex-col gap-5"
     >
-      {/* Botón superior Menú de la obra */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => onChangeTab(tab === 'Menú' ? 'Escribir' : 'Menú')}
-          className="px-4 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-sm font-medium hover:bg-light-surface-container dark:hover:bg-dark-surface-container whitespace-nowrap"
-        >
-          {tab === 'Menú' ? 'Volver a escribir' : '☰ Menú de la obra'}
-        </button>
-        <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-          {project.t || 'Sin título'} · Cap. {data.ch + 1}
-        </span>
+      {/* Botón superior Menú de la obra + selector de modo */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => onChangeTab(tab === 'Menú' ? 'Escribir' : 'Menú')}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-sm font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-accent-gold"
+          >
+            {tab === 'Menú' ? (
+              <>
+                <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+                <span>Volver a escribir</span>
+              </>
+            ) : (
+              <>
+                <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
+                <span>Menú de la obra</span>
+              </>
+            )}
+          </button>
+
+          {tab !== 'Menú' && (
+            <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate hidden sm:inline">
+              {project.t || 'Sin título'} · Cap. {data.ch + 1}
+              {tab !== 'Escribir' ? ` · ${tab}` : ''}
+            </span>
+          )}
+        </div>
+
+        {tab !== 'Escribir' && tab !== 'Menú' && (
+          <button
+            type="button"
+            onClick={() => onChangeTab('Escribir')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-accent-gold/18 text-light-primary dark:text-dark-primary hover:bg-accent-gold hover:text-light-on-primary-container text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+          >
+            <PenLine className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Escribir</span>
+          </button>
+        )}
+
+        {tab === 'Escribir' && (() => {
+          const activeMode: WritingMode =
+            chapter.mode ||
+            project.mode ||
+            (project.k === 'Manga / Cómic' ? 'manhwa_imagen' : 'texto');
+          return (
+            <div
+              role="tablist"
+              aria-label="Modo de edición del capítulo"
+              className="inline-flex gap-0.5 p-0.5 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-[11px]"
+            >
+              {(
+                [
+                  ['texto', 'Texto'],
+                  ['manhwa_texto', 'Manhwa texto'],
+                  ['manhwa_imagen', 'Manhwa visual'],
+                ] as const
+              ).map(([mId, label]) => (
+                <button
+                  key={mId}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeMode === mId}
+                  onClick={() => updateChapter({ mode: mId })}
+                  className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                    activeMode === mId
+                      ? 'bg-accent-gold text-light-on-primary-container'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
       </div>
 
       {/* MENÚ DE LA OBRA */}
       {tab === 'Menú' && (
-        <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full">
-          <h2 className="font-headline text-3xl font-medium">
-            {project.t || 'Sin título'}
-          </h2>
-          <div className="grid grid-cols-2 rounded-2xl overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant">
-            {(
-              [
-                'Historia',
-                'Mundo',
-                'Leer',
-                'Escribir',
-                'Capítulos',
-                'Obra',
-                'Notas',
-                'Revisar',
-                'Conexiones',
-                'Glosario',
-              ] as EditorTab[]
-            ).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => onChangeTab(t)}
-                className="p-5 text-sm font-medium border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
-              >
-                {t}
-              </button>
-            ))}
-            {(
-              [
-                ['Personajes', 'personajes'],
-                ['Lugares y mundos', 'universos'],
-                ['Línea de tiempo', 'planificacion'],
-              ] as Array<[string, SectionId]>
-            ).map(([label, section]) => (
-              <button
-                key={section}
-                type="button"
-                onClick={() => onNavigate(section)}
-                className="p-5 text-sm font-medium border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <ProjectMenuView
+          data={data}
+          project={project}
+          activeChapterIdx={data.ch}
+          onChangeTab={onChangeTab}
+          onSelectChapter={(chapterIdx) =>
+            onUpdateData((prev) => ({
+              ...prev,
+              ch: Math.max(0, Math.min(chapterIdx, project.c.length - 1)),
+            }))
+          }
+          onSelectProject={(projectIdx) =>
+            onUpdateData((prev) => ({
+              ...prev,
+              cur: Math.max(0, Math.min(projectIdx, prev.p.length - 1)),
+              ch: 0,
+            }))
+          }
+          onNavigate={onNavigate}
+          onOpenStudio={onOpenStudio}
+        />
       )}
 
+      {/* ESCRIBIR — MODO CÓMIC / MANHWA DUAL */}
+      {tab === 'Escribir' &&
+        (chapter.mode ||
+          project.mode ||
+          (project.k === 'Manga / Cómic' ? 'manhwa_imagen' : 'texto')) !==
+          'texto' && (
+          <ComicManhwaView
+            mode={
+              (chapter.mode ||
+                project.mode ||
+                (project.k === 'Manga / Cómic'
+                  ? 'manhwa_imagen'
+                  : 'texto')) as 'manhwa_texto' | 'manhwa_imagen'
+            }
+            blocks={blocks}
+            characters={data.x.personajes}
+            chapterTitle={chapter.t}
+            onChangeChapterTitle={(t) => updateChapter({ t })}
+            onChangeBlocks={(next) => setBlocks(next)}
+            onOpenStudioForNewPanel={() =>
+              onOpenStudio ? onOpenStudio() : onNavigate('comunidad')
+            }
+            onOpenStudioForArt={
+              onOpenStudio ? (artId) => onOpenStudio(artId) : undefined
+            }
+            onOpenRead={() => onChangeTab('Leer')}
+          />
+        )}
+
       {/* ESCRIBIR (EDITOR POR BLOQUES + POST-ITS) */}
-      {tab === 'Escribir' && (
+      {tab === 'Escribir' &&
+        (chapter.mode ||
+          project.mode ||
+          (project.k === 'Manga / Cómic' ? 'manhwa_imagen' : 'texto')) ===
+          'texto' && (
         <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full lg:pb-36">
           <div className="text-center">
             <h2 className="font-headline text-3xl sm:text-4xl font-medium">
@@ -937,6 +1020,23 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               </select>
             </label>
             <label className="flex flex-col gap-1 text-sm">
+              <span>Modo de edición / lectura por defecto</span>
+              <select
+                value={
+                  project.mode ||
+                  (project.k === 'Manga / Cómic' ? 'manhwa_imagen' : 'texto')
+                }
+                onChange={(e) =>
+                  updateProject({ mode: e.target.value as WritingMode })
+                }
+                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+              >
+                <option value="texto">Novela / Texto clásico</option>
+                <option value="manhwa_texto">Cómic / Manhwa solo texto (vertical)</option>
+                <option value="manhwa_imagen">Cómic / Manhwa con viñetas y globos</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
               <span>Estado</span>
               <select
                 value={project.st || 'En progreso'}
@@ -1068,6 +1168,12 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
         <ReadView
           chapter={chapter}
           fontSize={fontSize}
+          initialMode={
+            chapter.mode ||
+            project.mode ||
+            (project.k === 'Manga / Cómic' ? 'manhwa_imagen' : 'texto')
+          }
+          characters={data.x.personajes}
           onBack={() => onChangeTab('Escribir')}
         />
       )}
@@ -1088,6 +1194,53 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
 
       {tab === 'Revisar' && (
         <ReviewReadOnlyView chapterTitle={chapter.t} text={chapter.x} />
+      )}
+
+      {tab === 'Canon' && (
+        <CanonView
+          project={project}
+          onUpdateProject={updateProject}
+          onChangeTab={onChangeTab}
+        />
+      )}
+
+      {tab === 'Laboratorio' && (
+        <WritingLabView
+          project={project}
+          currentChapterIdx={data.ch}
+          characters={data.x.personajes}
+          onUpdateProject={updateProject}
+          onRestoreChapterText={(chapterIdx, restoredText) => {
+            onUpdateData((prev) => {
+              const nextP = [...prev.p];
+              const cur = nextP[prev.cur];
+              if (!cur?.c[chapterIdx]) return prev;
+              const nextC = [...cur.c];
+              const paras = restoredText.split('\n').map((t) => ({ t }));
+              nextC[chapterIdx] = {
+                ...nextC[chapterIdx],
+                x: restoredText,
+                b: paras.length > 0 ? paras : [{ t: '' }],
+              };
+              nextP[prev.cur] = {
+                ...cur,
+                c: nextC,
+                updatedAt: new Date().toISOString(),
+              };
+              return { ...prev, p: nextP };
+            });
+          }}
+          onChangeTab={onChangeTab}
+        />
+      )}
+
+      {tab === 'Detective' && (
+        <DetectiveBoardView
+          project={project}
+          characters={data.x.personajes}
+          onUpdateProject={updateProject}
+          onChangeTab={onChangeTab}
+        />
       )}
     </div>
   );

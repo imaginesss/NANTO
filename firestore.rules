@@ -84,14 +84,25 @@ service cloud.firestore {
     function isValidPublicProfile(data, userId) {
       return data.keys().hasAll(['uid', 'name', 'handle', 'accountStatus', 'lastActiveAt', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'uid', 'name', 'handle', 'bio', 'avatar', 'accountStatus',
-          'worksCount', 'totalWords', 'lastActiveAt', 'createdAt', 'updatedAt'
+          'uid', 'name', 'handle', 'bio', 'avatar', 'banner',
+          'bannerPreset', 'avatarFrame', 'profileOrnament', 'accentColor', 'profileTitle', 'socialLinks',
+          'accountStatus', 'worksCount', 'totalWords', 'lastActiveAt', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == userId && isValidId(data.uid)
         && data.name is string && data.name.size() <= 60
         && data.handle is string && data.handle.size() <= 32
         && isOptionalString(data, 'bio', 220)
         && isOptionalString(data, 'avatar', 120000)
+        && isOptionalString(data, 'banner', 240000)
+        && isOptionalString(data, 'bannerPreset', 30)
+        && isOptionalString(data, 'avatarFrame', 30)
+        && isOptionalString(data, 'profileOrnament', 30)
+        && isOptionalString(data, 'accentColor', 20)
+        && isOptionalString(data, 'profileTitle', 48)
+        && (!('socialLinks' in data) || (
+          data.socialLinks is map
+          && data.socialLinks.keys().hasOnly(['instagram', 'tiktok', 'x', 'youtube', 'wattpad', 'ao3', 'discord', 'web'])
+        ))
         && data.accountStatus is string && data.accountStatus in ['active', 'archived_old_book']
         && isOptionalNumber(data, 'worksCount', 0, 5000)
         && isOptionalNumber(data, 'totalWords', 0, 50000000)
@@ -103,8 +114,8 @@ service cloud.firestore {
     function isValidProject(data, userId) {
       return data.keys().hasAll(['ownerId', 'order', 't', 'visibility', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'ownerId', 'order', 't', 'k', 'g', 'u', 'f', 'st', 'visibility',
-          'tags', 'cover', 's', 'n', 'songs', 'gl', 'links', 'w',
+          'ownerId', 'order', 't', 'k', 'g', 'u', 'f', 'mode', 'st', 'visibility',
+          'tags', 'cover', 's', 'n', 'songs', 'gl', 'links', 'w', 'adv',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
@@ -114,6 +125,7 @@ service cloud.firestore {
         && isOptionalString(data, 'g', 80)
         && isOptionalString(data, 'u', 40)
         && isOptionalString(data, 'f', 40)
+        && (!('mode' in data) || (data.mode is string && data.mode in ['texto', 'manhwa_texto', 'manhwa_imagen']))
         && isOptionalString(data, 'st', 30)
         && data.visibility is string && data.visibility in ['private', 'public']
         && isOptionalString(data, 'tags', 300)
@@ -126,6 +138,7 @@ service cloud.firestore {
         && isBoundedList(data, 'links', 400)
         && (!( 'links' in data) || data.links.size() == 0 || data.links[0] is map)
         && (!( 'w' in data) || data.w is map)
+        && (!( 'adv' in data) || data.adv is map)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -134,7 +147,7 @@ service cloud.firestore {
       return data.keys().hasAll(['ownerId', 'projectId', 'order', 't', 'x', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'ownerId', 'projectId', 'order', 't', 'x', 'b', 'pins',
-          'act', 's', 'n', 'e', 'createdAt', 'updatedAt'
+          'act', 's', 'mode', 'n', 'e', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
         && data.projectId is string && data.projectId == projectId && isValidId(data.projectId)
@@ -147,6 +160,7 @@ service cloud.firestore {
         && (!( 'pins' in data) || data.pins.size() == 0 || data.pins[0] is map)
         && isOptionalString(data, 'act', 80)
         && isOptionalString(data, 's', 30)
+        && (!('mode' in data) || (data.mode is string && data.mode in ['texto', 'manhwa_texto', 'manhwa_imagen']))
         && isOptionalString(data, 'n', 12000)
         && isOptionalString(data, 'e', 8000)
         && data.createdAt is timestamp
@@ -232,7 +246,7 @@ service cloud.firestore {
     // Perfiles públicos (sin PII)
     match /profiles/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
-      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow list: if isSignedIn();
       allow create: if isVerifiedOwner(userId)
         && isValidId(userId)
         && isValidPublicProfile(incoming(), userId)
@@ -246,9 +260,11 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Editar perfil y estadísticas
+          // Action: Editar perfil, decoraciones, redes y estadísticas
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'handle', 'bio', 'avatar', 'worksCount', 'totalWords', 'lastActiveAt', 'updatedAt'
+            'name', 'handle', 'bio', 'avatar', 'banner',
+            'bannerPreset', 'avatarFrame', 'profileOrnament', 'accentColor', 'profileTitle', 'socialLinks',
+            'worksCount', 'totalWords', 'lastActiveAt', 'updatedAt'
           ]) ||
           // Action: Archivar o reactivar cuenta (libro viejo)
           incoming().diff(existing()).affectedKeys().hasOnly([
@@ -296,8 +312,8 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'order', 't', 'k', 'g', 'u', 'f', 'st', 'visibility',
-            'tags', 'cover', 's', 'n', 'songs', 'gl', 'links', 'w', 'updatedAt'
+            'order', 't', 'k', 'g', 'u', 'f', 'mode', 'st', 'visibility',
+            'tags', 'cover', 's', 'n', 'songs', 'gl', 'links', 'w', 'adv', 'updatedAt'
           ]);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(projectId);
 
@@ -324,7 +340,7 @@ service cloud.firestore {
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'order', 't', 'x', 'b', 'pins', 'act', 's', 'n', 'e', 'updatedAt'
+              'order', 't', 'x', 'b', 'pins', 'act', 's', 'mode', 'n', 'e', 'updatedAt'
             ])
             && get(/databases/$(database)/documents/users/$(userId)/projects/$(projectId)).data.ownerId == request.auth.uid;
           allow delete: if isVerifiedOwner(userId)
@@ -415,6 +431,339 @@ service cloud.firestore {
             'order', 'name', 'work', 'baseStyle', 'image', 'pins', 'routes', 'updatedAt'
           ]);
         allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(mapId);
+      }
+
+      // Publicaciones guardadas por el usuario (privadas)
+      match /saved/{pubId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(pubId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(pubId)
+          && incoming().keys().hasAll(['ownerId', 'pubId', 'title', 'format', 'savedAt'])
+          && incoming().keys().hasOnly([
+            'ownerId', 'pubId', 'title', 'authorId', 'authorName', 'format', 'cover', 'savedAt'
+          ])
+          && incoming().ownerId == userId
+          && incoming().pubId == pubId
+          && incoming().title is string && incoming().title.size() <= 140
+          && isOptionalString(incoming(), 'authorId', 128)
+          && isOptionalString(incoming(), 'authorName', 60)
+          && incoming().format in ['novela', 'manhwa_texto', 'manhwa_imagen', 'cronologia']
+          && isOptionalString(incoming(), 'cover', 200000)
+          && incoming().savedAt == request.time;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(pubId);
+      }
+    }
+
+    // 5. Etapa 6 — Comunidad, Seguidores, Reto Diario y Salas (máx. 100)
+
+    function isValidPublication(data) {
+      return data.keys().hasAll([
+          'authorId', 'authorName', 'title', 'format', 'wordCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorId', 'authorName', 'authorHandle', 'authorAvatar',
+          'title', 'chapterTitle', 'category', 'format', 'synopsis',
+          'cover', 'tags', 'contentText', 'blocks', 'timelineEvents',
+          'wordCount', 'createdAt', 'updatedAt'
+        ])
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && isOptionalString(data, 'authorHandle', 32)
+        && isOptionalString(data, 'authorAvatar', 120000)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isOptionalString(data, 'chapterTitle', 160)
+        && isOptionalString(data, 'category', 40)
+        && data.format is string && data.format in ['novela', 'manhwa_texto', 'manhwa_imagen', 'cronologia']
+        && isOptionalString(data, 'synopsis', 1200)
+        && isOptionalString(data, 'cover', 200000)
+        && isOptionalString(data, 'tags', 200)
+        && isOptionalString(data, 'contentText', 120000)
+        && isBoundedList(data, 'blocks', 200)
+        && (!('blocks' in data) || data.blocks.size() == 0 || data.blocks[0] is map)
+        && isBoundedList(data, 'timelineEvents', 200)
+        && (!('timelineEvents' in data) || data.timelineEvents.size() == 0 || data.timelineEvents[0] is map)
+        && data.wordCount is number && data.wordCount >= 0 && data.wordCount <= 500000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Seguidores / siguiendo (clave determinista followerId_targetId)
+    match /follows/{followId} {
+      allow get, list: if isSignedIn();
+      allow create: if isVerified()
+        && isValidId(followId)
+        && incoming().keys().hasAll(['followerId', 'targetId', 'createdAt'])
+        && incoming().keys().hasOnly(['followerId', 'targetId', 'createdAt'])
+        && incoming().followerId == request.auth.uid
+        && incoming().targetId is string && isValidId(incoming().targetId)
+        && incoming().followerId != incoming().targetId
+        && followId == incoming().followerId + '_' + incoming().targetId
+        && incoming().createdAt == request.time;
+      allow delete: if isVerified()
+        && isValidId(followId)
+        && existing().followerId == request.auth.uid;
+    }
+
+    // Publicaciones comunitarias
+    match /publications/{pubId} {
+      allow get, list: if isSignedIn();
+      allow create: if isVerified()
+        && isValidId(pubId)
+        && isValidPublication(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(pubId)
+        && isValidPublication(incoming())
+        && existing().authorId == request.auth.uid
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerified()
+        && isValidId(pubId)
+        && existing().authorId == request.auth.uid;
+
+      match /likes/{voterId} {
+        allow get, list: if isSignedIn();
+        allow create: if isVerifiedOwner(voterId)
+          && isValidId(voterId)
+          && incoming().keys().hasAll(['uid', 'createdAt'])
+          && incoming().keys().hasOnly(['uid', 'createdAt'])
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow delete: if isVerifiedOwner(voterId) && isValidId(voterId);
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn();
+        allow create: if isVerified()
+          && isValidId(commentId)
+          && incoming().keys().hasAll(['authorId', 'authorName', 'text', 'createdAt'])
+          && incoming().keys().hasOnly([
+            'authorId', 'authorName', 'authorHandle', 'authorAvatar', 'text', 'createdAt'
+          ])
+          && incoming().authorId == request.auth.uid
+          && incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 60
+          && isOptionalString(incoming(), 'authorHandle', 32)
+          && isOptionalString(incoming(), 'authorAvatar', 120000)
+          && incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 1000
+          && incoming().createdAt == request.time;
+        allow delete: if isVerified()
+          && isValidId(commentId)
+          && (
+            existing().authorId == request.auth.uid ||
+            get(/databases/$(database)/documents/publications/$(pubId)).data.authorId == request.auth.uid
+          );
+      }
+    }
+
+    // Reto diario y votación real (1 voto por usuario y día)
+    match /challenges/{dateKey} {
+      allow get: if isSignedIn() && isValidId(dateKey);
+
+      match /entries/{entryId} {
+        allow get, list: if isSignedIn();
+        allow create: if isVerified()
+          && isValidId(dateKey) && isValidId(entryId)
+          && incoming().keys().hasAll([
+            'dateKey', 'authorId', 'authorName', 'title', 'text', 'wordCount', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'dateKey', 'authorId', 'authorName', 'authorHandle', 'authorAvatar',
+            'title', 'text', 'wordCount', 'createdAt'
+          ])
+          && incoming().dateKey == dateKey
+          && incoming().authorId == request.auth.uid
+          && incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 60
+          && isOptionalString(incoming(), 'authorHandle', 32)
+          && isOptionalString(incoming(), 'authorAvatar', 120000)
+          && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 100
+          && incoming().text is string && incoming().text.size() >= 10 && incoming().text.size() <= 8000
+          && incoming().wordCount is number && incoming().wordCount >= 1 && incoming().wordCount <= 3000
+          && incoming().createdAt == request.time;
+        allow delete: if isVerified()
+          && isValidId(dateKey) && isValidId(entryId)
+          && existing().authorId == request.auth.uid;
+      }
+
+      match /votes/{voterId} {
+        allow get, list: if isSignedIn();
+        allow create: if isVerifiedOwner(voterId)
+          && isValidId(dateKey) && isValidId(voterId)
+          && incoming().keys().hasAll(['voterId', 'entryId', 'dateKey', 'createdAt'])
+          && incoming().keys().hasOnly(['voterId', 'entryId', 'dateKey', 'createdAt'])
+          && incoming().voterId == request.auth.uid
+          && incoming().dateKey == dateKey
+          && incoming().entryId is string && isValidId(incoming().entryId)
+          && incoming().createdAt == request.time;
+        allow update: if isVerifiedOwner(voterId)
+          && isValidId(dateKey) && isValidId(voterId)
+          && incoming().keys().hasAll(['voterId', 'entryId', 'dateKey', 'createdAt'])
+          && incoming().keys().hasOnly(['voterId', 'entryId', 'dateKey', 'createdAt'])
+          && incoming().voterId == existing().voterId
+          && incoming().dateKey == existing().dateKey
+          && incoming().entryId is string && isValidId(incoming().entryId)
+          && incoming().createdAt == request.time;
+        allow delete: if isVerifiedOwner(voterId) && isValidId(dateKey) && isValidId(voterId);
+      }
+    }
+
+    // Salas comunitarias en tiempo real (límite estricto: máx. 100 miembros)
+    match /rooms/{roomId} {
+      allow get, list: if isSignedIn();
+      allow create: if isVerified()
+        && isValidId(roomId)
+        && incoming().keys().hasAll(['hostId', 'hostName', 'name', 'maxMembers', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly([
+          'hostId', 'hostName', 'name', 'topic', 'description', 'maxMembers',
+          'readingTitle', 'readingChapter', 'readingExcerpt', 'createdAt', 'updatedAt'
+        ])
+        && incoming().hostId == request.auth.uid
+        && incoming().hostName is string && incoming().hostName.size() >= 1 && incoming().hostName.size() <= 60
+        && incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 80
+        && isOptionalString(incoming(), 'topic', 60)
+        && isOptionalString(incoming(), 'description', 300)
+        && incoming().maxMembers is number && incoming().maxMembers >= 2 && incoming().maxMembers <= 100
+        && isOptionalString(incoming(), 'readingTitle', 140)
+        && isOptionalString(incoming(), 'readingChapter', 140)
+        && isOptionalString(incoming(), 'readingExcerpt', 25000)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(roomId)
+        && existing().hostId == request.auth.uid
+        && incoming().hostId == existing().hostId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().maxMembers is number && incoming().maxMembers >= 2 && incoming().maxMembers <= 100
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'topic', 'description', 'maxMembers',
+          'readingTitle', 'readingChapter', 'readingExcerpt', 'updatedAt'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(roomId)
+        && existing().hostId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow get, list: if isSignedIn();
+        allow create: if isVerifiedOwner(memberId)
+          && isValidId(roomId) && isValidId(memberId)
+          && incoming().keys().hasAll(['uid', 'name', 'joinedAt', 'lastSeenAt'])
+          && incoming().keys().hasOnly(['uid', 'name', 'handle', 'avatar', 'joinedAt', 'lastSeenAt'])
+          && incoming().uid == request.auth.uid
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
+          && isOptionalString(incoming(), 'handle', 32)
+          && isOptionalString(incoming(), 'avatar', 120000)
+          && incoming().joinedAt == request.time
+          && incoming().lastSeenAt == request.time;
+        allow update: if isVerifiedOwner(memberId)
+          && isValidId(roomId) && isValidId(memberId)
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().lastSeenAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'handle', 'avatar', 'lastSeenAt'
+          ]);
+        allow delete: if isVerified()
+          && isValidId(roomId) && isValidId(memberId)
+          && (
+            memberId == request.auth.uid ||
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          );
+      }
+
+      match /messages/{msgId} {
+        allow get, list: if isSignedIn();
+        allow create: if isVerified()
+          && isValidId(roomId) && isValidId(msgId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
+          && incoming().keys().hasAll(['senderId', 'senderName', 'text', 'kind', 'createdAt'])
+          && incoming().keys().hasOnly([
+            'senderId', 'senderName', 'senderHandle', 'senderAvatar', 'text', 'kind', 'createdAt'
+          ])
+          && incoming().senderId == request.auth.uid
+          && incoming().senderName is string && incoming().senderName.size() >= 1 && incoming().senderName.size() <= 60
+          && isOptionalString(incoming(), 'senderHandle', 32)
+          && isOptionalString(incoming(), 'senderAvatar', 120000)
+          && incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 1500
+          && incoming().kind in ['chat', 'quote', 'system']
+          && incoming().createdAt == request.time;
+        allow delete: if isVerified()
+          && isValidId(roomId) && isValidId(msgId)
+          && (
+            existing().senderId == request.auth.uid ||
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          );
+      }
+    }
+
+    // Mensajes directos 1 a 1 entre escritores (privados por participantes)
+    match /directChats/{chatId} {
+      allow get: if isSignedIn()
+        && isValidId(chatId)
+        && (
+          (resource == null && chatId.split('_').size() == 2 && (chatId.split('_')[0] == request.auth.uid || chatId.split('_')[1] == request.auth.uid)) ||
+          (resource != null && request.auth.uid in existing().participants)
+        );
+      allow list: if isSignedIn()
+        && request.auth.uid in existing().participants;
+      allow create: if isVerified()
+        && isValidId(chatId)
+        && incoming().keys().hasAll(['participants', 'participantMeta', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly([
+          'participants', 'participantMeta', 'lastMessage', 'lastSenderId',
+          'lastMessageAt', 'createdAt', 'updatedAt'
+        ])
+        && incoming().participants is list
+        && incoming().participants.size() == 2
+        && incoming().participants[0] is string
+        && incoming().participants[1] is string
+        && incoming().participants[0] != incoming().participants[1]
+        && request.auth.uid in incoming().participants
+        && (
+          chatId == incoming().participants[0] + '_' + incoming().participants[1] ||
+          chatId == incoming().participants[1] + '_' + incoming().participants[0]
+        )
+        && incoming().participantMeta is map
+        && isOptionalString(incoming(), 'lastMessage', 500)
+        && isOptionalString(incoming(), 'lastSenderId', 128)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(chatId)
+        && request.auth.uid in existing().participants
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'participantMeta', 'lastMessage', 'lastSenderId', 'lastMessageAt', 'updatedAt'
+        ])
+        && incoming().participantMeta is map
+        && isOptionalString(incoming(), 'lastMessage', 500)
+        && isOptionalString(incoming(), 'lastSenderId', 128);
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        allow get, list: if isSignedIn()
+          && isValidId(chatId)
+          && request.auth.uid in get(/databases/$(database)/documents/directChats/$(chatId)).data.participants;
+        allow create: if isVerified()
+          && isValidId(chatId) && isValidId(msgId)
+          && request.auth.uid in get(/databases/$(database)/documents/directChats/$(chatId)).data.participants
+          && incoming().keys().hasAll(['senderId', 'senderName', 'text', 'createdAt'])
+          && incoming().keys().hasOnly([
+            'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt'
+          ])
+          && incoming().senderId == request.auth.uid
+          && incoming().senderName is string && incoming().senderName.size() >= 1 && incoming().senderName.size() <= 60
+          && isOptionalString(incoming(), 'senderAvatar', 120000)
+          && incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 2000
+          && incoming().createdAt == request.time;
+        allow delete: if isVerified()
+          && isValidId(chatId) && isValidId(msgId)
+          && existing().senderId == request.auth.uid;
       }
     }
   }

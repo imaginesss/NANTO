@@ -21,9 +21,14 @@ import { WorldsSemanticMapSection } from './components/sections/WorldsSemanticMa
 import { PlanningTimelineSection } from './components/sections/PlanningTimelineSection';
 import { AISectionView } from './components/sections/AISectionView';
 import {
+  CommunityIllustrationSection,
+  CommunityTabId,
+} from './components/sections/CommunityIllustrationSection';
+import { StudioLaunchTarget } from './components/sections/IllustrationStudio';
+import { TikTokProfileSection } from './components/sections/TikTokProfileSection';
+import { blocksToPlainText } from './lib/nantoUtils';
+import {
   CloudUIProps,
-  CommunitySection,
-  ProfileSection,
   SettingsSection,
 } from './components/sections/SecondarySections';
 
@@ -65,6 +70,17 @@ export default function App() {
   const [focusedCharacterName, setFocusedCharacterName] = useState<string | null>(
     null
   );
+  const [studioLaunchTarget, setStudioLaunchTarget] =
+    useState<StudioLaunchTarget | null>(null);
+  const [viewedProfileUid, setViewedProfileUid] = useState<string | null>(null);
+  const [openCommunityPubId, setOpenCommunityPubId] = useState<string | null>(
+    null
+  );
+  const [openCommunityTab, setOpenCommunityTab] =
+    useState<CommunityTabId | null>(null);
+  const [openCommunityChatUid, setOpenCommunityChatUid] = useState<
+    string | null
+  >(null);
 
   const effectiveSaveStatus = cloudAuth.formatSyncLabel(saveStatus);
   const isArchivedOldBook =
@@ -128,6 +144,84 @@ export default function App() {
       },
     }));
     navigate('planificacion');
+  };
+
+  const handleInsertIllustrationToChapter = (
+    projectIdx: number,
+    chapterIdx: number,
+    imageDataUrl: string,
+    artId: string
+  ) => {
+    updateData((prev) => {
+      const nextP = [...prev.p];
+      const proj = nextP[projectIdx];
+      if (!proj) return prev;
+      const nextC = [...proj.c];
+      const chap = nextC[chapterIdx];
+      if (!chap) return prev;
+      const existingBlocks = chap.b?.length ? chap.b : [{ t: chap.x || '' }];
+      const existingArtIdx = existingBlocks.findIndex((b) => b.artId === artId);
+      let nextBlocks;
+      if (existingArtIdx >= 0) {
+        nextBlocks = existingBlocks.map((b, i) =>
+          i === existingArtIdx ? { ...b, img: imageDataUrl } : b
+        );
+      } else {
+        const isSingleEmpty =
+          existingBlocks.length === 1 &&
+          !existingBlocks[0].img &&
+          !existingBlocks[0].sfx &&
+          !(existingBlocks[0].t || '').trim();
+        const panelBlock = {
+          img: imageDataUrl,
+          bubbles: [],
+          caption: '',
+          panelGap: 'tight' as const,
+          panelWidth: 'full' as const,
+          artId,
+        };
+        nextBlocks = isSingleEmpty ? [panelBlock] : [...existingBlocks, panelBlock];
+      }
+      nextC[chapterIdx] = {
+        ...chap,
+        b: nextBlocks,
+        x: blocksToPlainText(nextBlocks, chap.x),
+      };
+      nextP[projectIdx] = {
+        ...proj,
+        c: nextC,
+        updatedAt: new Date().toISOString(),
+      };
+      return { ...prev, p: nextP, cur: projectIdx, ch: chapterIdx };
+    });
+  };
+
+  const handleSetCharacterAvatarFromStudio = (
+    charIdx: number,
+    avatarDataUrl: string
+  ) => {
+    updateData((prev) => {
+      const nextChars = [...prev.x.personajes];
+      if (!nextChars[charIdx]) return prev;
+      nextChars[charIdx] = { ...nextChars[charIdx], img: avatarDataUrl };
+      return { ...prev, x: { ...prev.x, personajes: nextChars } };
+    });
+  };
+
+  const handleSetProjectCoverFromStudio = (
+    projectIdx: number,
+    coverDataUrl: string
+  ) => {
+    updateData((prev) => {
+      const nextP = [...prev.p];
+      if (!nextP[projectIdx]) return prev;
+      nextP[projectIdx] = {
+        ...nextP[projectIdx],
+        cover: coverDataUrl,
+        updatedAt: new Date().toISOString(),
+      };
+      return { ...prev, p: nextP };
+    });
   };
 
   if (!cloudAuth.authReady || !cloudAuth.user) {
@@ -333,6 +427,17 @@ export default function App() {
                 setFocusedCharacterName(name);
                 navigate('personajes');
               }}
+              onOpenStudio={(openArtId) => {
+                const proj = data.p[data.cur];
+                const chap = proj?.c[data.ch];
+                setStudioLaunchTarget({
+                  projectIdx: data.cur,
+                  chapterIdx: data.ch,
+                  label: proj && chap ? `${proj.t} · ${chap.t}` : undefined,
+                  openArtId,
+                });
+                navigate('comunidad');
+              }}
               onEditorFocusChange={setEditorFocused}
             />
           )}
@@ -398,22 +503,70 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'comunidad' && (
-            <CommunitySection
-              projectCount={data.p.length}
-              isSignedIn={Boolean(cloudAuth.user)}
+          {activeSection === 'comunidad' && cloudAuth.user && (
+            <CommunityIllustrationSection
+              currentUser={{
+                uid: cloudAuth.user.uid,
+                name:
+                  data.profile?.name ||
+                  cloudAuth.user.displayName ||
+                  'Escritor en NANTO',
+                handle: data.profile?.handle || '',
+                avatar:
+                  data.profile?.avatar ||
+                  cloudAuth.user.photoURL ||
+                  undefined,
+                avatarFrame: data.profile?.avatarFrame,
+                accentColor: data.profile?.accentColor,
+              }}
+              projects={data.p}
+              characters={data.x.personajes}
+              timelineEvents={data.x.planificacion}
+              launchTarget={studioLaunchTarget}
+              onClearLaunchTarget={() => setStudioLaunchTarget(null)}
+              initialOpenPubId={openCommunityPubId}
+              onClearInitialOpenPub={() => setOpenCommunityPubId(null)}
+              initialSubTab={openCommunityTab}
+              onClearInitialSubTab={() => setOpenCommunityTab(null)}
+              initialChatUid={openCommunityChatUid}
+              onClearInitialChatUid={() => setOpenCommunityChatUid(null)}
+              onInsertToChapter={handleInsertIllustrationToChapter}
+              onSetCharacterAvatar={handleSetCharacterAvatarFromStudio}
+              onSetProjectCover={handleSetProjectCoverFromStudio}
+              onOpenAuthorProfile={(uid) => {
+                setViewedProfileUid(
+                  uid === cloudAuth.user?.uid ? null : uid
+                );
+                navigate('perfil');
+              }}
               onNavigate={navigate}
             />
           )}
 
-          {activeSection === 'perfil' && (
-            <ProfileSection
+          {activeSection === 'perfil' && cloudAuth.user && (
+            <TikTokProfileSection
+              myUid={cloudAuth.user.uid}
+              viewedUid={viewedProfileUid}
+              onSelectProfileUid={setViewedProfileUid}
               data={data}
               totalWords={totalWords}
               streakDays={streakDays}
               cloud={cloudUI}
               onUpdateProfile={updateProfile}
-              onOpenProject={(idx) => handleOpenProject(idx, 0)}
+              onOpenLocalProject={(idx) => handleOpenProject(idx, 0)}
+              onOpenCommunityPublication={(pubId) => {
+                setOpenCommunityPubId(pubId);
+                navigate('comunidad');
+              }}
+              onStartChat={(uid) => {
+                setOpenCommunityChatUid(uid);
+                setOpenCommunityTab('mensajes');
+                navigate('comunidad');
+              }}
+              onOpenSocialZone={() => {
+                setOpenCommunityTab('social');
+                navigate('comunidad');
+              }}
             />
           )}
 

@@ -15,7 +15,24 @@ export function countWords(text?: string): number {
 
 export function blocksToPlainText(blocks?: ChapterBlock[], fallback = ''): string {
   if (!blocks || !blocks.length) return fallback;
-  return blocks.map((b) => b.t || '').join('\n');
+  return blocks
+    .map((b) => {
+      const parts: string[] = [];
+      if (b.t) parts.push(b.t);
+      if (b.caption) parts.push(b.caption);
+      if (b.sfx) parts.push(b.sfx);
+      if (Array.isArray(b.bubbles) && b.bubbles.length > 0) {
+        b.bubbles.forEach((bub) => {
+          if (bub.text?.trim()) {
+            parts.push(
+              bub.speaker ? `${bub.speaker}: ${bub.text.trim()}` : bub.text.trim()
+            );
+          }
+        });
+      }
+      return parts.join('\n');
+    })
+    .join('\n');
 }
 
 export function projectWordCount(project: Project): number {
@@ -72,6 +89,10 @@ function normalizeCharacter(item: unknown): CharacterItem {
   };
 }
 
+function isWritingMode(value: unknown): value is 'texto' | 'manhwa_texto' | 'manhwa_imagen' {
+  return value === 'texto' || value === 'manhwa_texto' || value === 'manhwa_imagen';
+}
+
 function normalizeChapter(ch: Partial<Chapter>, index: number): Chapter {
   const x = typeof ch.x === 'string' ? ch.x : '';
   const b: ChapterBlock[] =
@@ -82,6 +103,36 @@ function normalizeChapter(ch: Partial<Chapter>, index: number): Chapter {
           img: block.img,
           al: block.al,
           ind: block.ind,
+          bubbles: Array.isArray(block.bubbles)
+            ? block.bubbles.map((bub, bIdx) => ({
+                id: typeof bub.id === 'string' && bub.id ? bub.id : `b-${index}-${bIdx}`,
+                text: String(bub.text ?? ''),
+                speaker: bub.speaker ? String(bub.speaker) : undefined,
+                x: typeof bub.x === 'number' ? Math.max(4, Math.min(96, bub.x)) : 50,
+                y: typeof bub.y === 'number' ? Math.max(4, Math.min(96, bub.y)) : 20,
+                style:
+                  bub.style === 'thought' ||
+                  bub.style === 'shout' ||
+                  bub.style === 'narration' ||
+                  bub.style === 'sfx'
+                    ? bub.style
+                    : 'speech',
+                color: bub.color ? String(bub.color) : undefined,
+              }))
+            : undefined,
+          caption: typeof block.caption === 'string' ? block.caption : undefined,
+          sfx: typeof block.sfx === 'string' ? block.sfx : undefined,
+          panelGap:
+            block.panelGap === 'tight' || block.panelGap === 'dramatic'
+              ? block.panelGap
+              : block.panelGap === 'normal'
+                ? 'normal'
+                : undefined,
+          panelWidth:
+            block.panelWidth === 'inset' || block.panelWidth === 'full'
+              ? block.panelWidth
+              : undefined,
+          artId: typeof block.artId === 'string' ? block.artId : undefined,
         }))
       : [{ t: x }];
 
@@ -92,6 +143,7 @@ function normalizeChapter(ch: Partial<Chapter>, index: number): Chapter {
     pins: Array.isArray(ch.pins) ? ch.pins : [],
     act: ch.act,
     s: ch.s || 'Borrador',
+    mode: isWritingMode(ch.mode) ? ch.mode : undefined,
     n: ch.n,
     e: ch.e,
   };
@@ -138,6 +190,7 @@ export function normalizeNantoData(raw: unknown): NantoData {
             ...p,
             t: typeof p.t === 'string' ? p.t : 'Sin título',
             k: p.k || 'Novela',
+            mode: isWritingMode(p.mode) ? p.mode : undefined,
             c: chapters,
             gl: Array.isArray(p.gl) ? p.gl : [],
             links: Array.isArray(p.links) ? p.links : [],
@@ -173,6 +226,24 @@ export function normalizeNantoData(raw: unknown): NantoData {
             handle: String(obj.profile.handle ?? ''),
             bio: String(obj.profile.bio ?? ''),
             avatar: obj.profile.avatar,
+            banner:
+              typeof obj.profile.banner === 'string' && obj.profile.banner
+                ? obj.profile.banner
+                : undefined,
+            bannerPreset: obj.profile.bannerPreset,
+            avatarFrame: obj.profile.avatarFrame,
+            profileOrnament: obj.profile.profileOrnament,
+            accentColor: obj.profile.accentColor,
+            profileTitle:
+              typeof obj.profile.profileTitle === 'string' &&
+              obj.profile.profileTitle
+                ? obj.profile.profileTitle
+                : undefined,
+            socialLinks:
+              obj.profile.socialLinks &&
+              typeof obj.profile.socialLinks === 'object'
+                ? obj.profile.socialLinks
+                : undefined,
           }
         : base.profile,
     timelineMeta:

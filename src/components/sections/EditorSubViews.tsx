@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Chapter,
+  CharacterItem,
   ConnectionView,
   EditorTab,
   GlossaryEntry,
@@ -10,19 +11,24 @@ import {
   RELATION_TYPES,
   SectionId,
   WORLD_FOLDERS,
+  WritingMode,
 } from '../../types/nanto';
 import {
   analyzeNarrativeReadOnly,
   projectWordCount,
 } from '../../lib/nantoUtils';
 import { AIReviewPanel } from './AIReviewPanel';
+import { ComicReadStrip } from './ComicManhwaView';
 
 /* ---------- 1. MODO LECTURA ---------- */
 export const ReadView: React.FC<{
   chapter: Chapter;
   fontSize: number;
+  initialMode?: WritingMode;
+  characters?: CharacterItem[];
   onBack: () => void;
-}> = ({ chapter, fontSize, onBack }) => {
+}> = ({ chapter, fontSize, initialMode = 'texto', characters = [], onBack }) => {
+  const [readMode, setReadMode] = useState<WritingMode>(initialMode);
   const blocks = chapter.b?.length ? chapter.b : [{ t: chapter.x }];
 
   const renderInline = (text: string) =>
@@ -38,65 +44,123 @@ export const ReadView: React.FC<{
 
   return (
     <div className="flex flex-col gap-5 max-w-2xl mx-auto w-full py-2">
-      <button
-        type="button"
-        onClick={onBack}
-        className="self-start px-3.5 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
-      >
-        ← Seguir escribiendo
-      </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="px-3.5 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+        >
+          ← Seguir escribiendo
+        </button>
+
+        <div
+          role="tablist"
+          aria-label="Formato de lectura"
+          className="inline-flex gap-1 p-1 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-xs"
+        >
+          {(
+            [
+              ['texto', 'Novela'],
+              ['manhwa_texto', 'Manhwa texto'],
+              ['manhwa_imagen', 'Viñetas'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={readMode === id}
+              onClick={() => setReadMode(id)}
+              className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                readMode === id
+                  ? 'bg-accent-gold text-light-on-primary-container'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <h2 className="font-headline text-3xl sm:text-4xl text-center font-medium">
         {chapter.t || 'Sin título'}
       </h2>
-      <div className="flex flex-col gap-4">
-        {blocks.map((block, idx) => {
-          if (block.img) {
-            return (
-              <img
-                key={idx}
-                src={block.img}
-                alt="Imagen del capítulo"
-                className="max-w-full self-center rounded-lg"
-              />
-            );
-          }
-          const raw = block.t || '';
-          const isHeading = raw.startsWith('# ');
-          const text = isHeading ? raw.slice(2) : raw;
-          const alignClass =
-            block.al === 'center'
-              ? 'text-center'
-              : block.al === 'right'
-                ? 'text-right'
-                : block.al === 'justify'
-                  ? 'text-justify'
-                  : 'text-left';
 
-          return (
-            <p
-              key={idx}
-              style={{
-                fontSize: isHeading ? undefined : `${fontSize}px`,
-                textIndent: block.ind ? '2em' : undefined,
-              }}
-              className={`font-headline whitespace-pre-wrap leading-relaxed ${alignClass} ${
-                isHeading ? 'text-2xl font-semibold mt-2' : ''
-              } ${
-                block.w
-                  ? 'pl-4 py-1 rounded-r bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/70'
-                  : ''
-              }`}
-            >
-              {block.w && (
-                <span className="block font-label text-xs font-semibold text-light-primary dark:text-accent-gold mb-0.5">
-                  {block.w}
-                </span>
-              )}
-              {renderInline(text)}
-            </p>
-          );
-        })}
-      </div>
+      {readMode === 'texto' ? (
+        <div className="flex flex-col gap-4">
+          {blocks.map((block, idx) => {
+            if (block.img) {
+              return (
+                <figure key={idx} className="flex flex-col items-center gap-1.5">
+                  <img
+                    src={block.img}
+                    alt={block.caption || 'Imagen del capítulo'}
+                    className="max-w-full self-center rounded-lg"
+                  />
+                  {block.caption && (
+                    <figcaption className="text-xs italic text-light-on-surface-variant dark:text-dark-on-surface-variant font-headline">
+                      {block.caption}
+                    </figcaption>
+                  )}
+                </figure>
+              );
+            }
+            if (block.sfx && !block.t) {
+              return (
+                <p
+                  key={idx}
+                  className="text-center font-black italic uppercase tracking-widest text-xl text-light-primary dark:text-accent-gold py-2"
+                >
+                  {block.sfx}
+                </p>
+              );
+            }
+            const raw = block.t || '';
+            const isHeading = raw.startsWith('# ');
+            const text = isHeading ? raw.slice(2) : raw;
+            const alignClass =
+              block.al === 'center'
+                ? 'text-center'
+                : block.al === 'right'
+                  ? 'text-right'
+                  : block.al === 'justify'
+                    ? 'text-justify'
+                    : 'text-left';
+
+            return (
+              <p
+                key={idx}
+                style={{
+                  fontSize: isHeading ? undefined : `${fontSize}px`,
+                  textIndent: block.ind ? '2em' : undefined,
+                }}
+                className={`font-headline whitespace-pre-wrap leading-relaxed ${alignClass} ${
+                  isHeading ? 'text-2xl font-semibold mt-2' : ''
+                } ${
+                  block.w
+                    ? 'pl-4 py-1 rounded-r bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/70'
+                    : ''
+                }`}
+              >
+                {block.w && (
+                  <span className="block font-label text-xs font-semibold text-light-primary dark:text-accent-gold mb-0.5">
+                    {block.w}
+                  </span>
+                )}
+                {renderInline(text)}
+              </p>
+            );
+          })}
+        </div>
+      ) : (
+        <ComicReadStrip
+          blocks={blocks}
+          characters={characters}
+          variant={readMode}
+          fontSize={fontSize}
+        />
+      )}
     </div>
   );
 };

@@ -21,11 +21,38 @@ export type EditorTab =
   | 'Leer'
   | 'Conexiones'
   | 'Glosario'
-  | 'Revisar';
+  | 'Revisar'
+  | 'Canon'
+  | 'Laboratorio'
+  | 'Detective';
 
 export type ConnectionView = 'Mapa' | 'Árbol' | 'Romance';
 
 export type TextAlign = 'left' | 'center' | 'right' | 'justify';
+
+export type WritingMode = 'texto' | 'manhwa_texto' | 'manhwa_imagen';
+
+export type SpeechBubbleStyle =
+  | 'speech'
+  | 'thought'
+  | 'shout'
+  | 'narration'
+  | 'sfx';
+
+export type PanelGap = 'tight' | 'normal' | 'dramatic';
+export type PanelWidth = 'full' | 'inset';
+
+export interface SpeechBubble {
+  id: string;
+  text: string;
+  speaker?: string;
+  /** Coordenada horizontal normalizada (0..100%) */
+  x: number;
+  /** Coordenada vertical normalizada (0..100%) */
+  y: number;
+  style: SpeechBubbleStyle;
+  color?: string;
+}
 
 export interface ChapterBlock {
   t?: string;
@@ -35,6 +62,83 @@ export interface ChapterBlock {
   img?: string;
   al?: TextAlign;
   ind?: boolean;
+  /** Globos de diálogo/pensamiento/grito/narración/SFX sobre la viñeta */
+  bubbles?: SpeechBubble[];
+  /** Cartela o pie narrativo de la viñeta */
+  caption?: string;
+  /** Onomatopeya / efecto sonoro destacado */
+  sfx?: string;
+  /** Separación vertical en modo cómic/manhwa */
+  panelGap?: PanelGap;
+  /** Ancho de viñeta */
+  panelWidth?: PanelWidth;
+  /** Referencia opcional al ID de ilustración en IndexedDB */
+  artId?: string;
+}
+
+export type CanonStatus = 'canon' | 'provisional' | 'descartado' | 'secreto';
+
+export interface CanonEntry {
+  id: string;
+  title: string;
+  category: 'Hecho' | 'Regla' | 'Personaje' | 'Lugar' | 'Evento' | 'Objeto';
+  status: CanonStatus;
+  summary: string;
+  chapterRef?: string;
+  notes?: string;
+}
+
+export interface ChapterSnapshot {
+  id: string;
+  chapterIdx: number;
+  chapterTitle: string;
+  label: string;
+  text: string;
+  wordCount: number;
+  createdAt: string;
+}
+
+export type ClueKind =
+  | 'Pista'
+  | 'Secreto'
+  | 'Revelación'
+  | 'Pista falsa'
+  | 'Sospechoso'
+  | 'Coartada';
+
+export type ClueStatus = 'Oculta' | 'Sembrada' | 'Sospechada' | 'Revelada';
+
+export interface DetectiveClue {
+  id: string;
+  title: string;
+  kind: ClueKind;
+  status: ClueStatus;
+  notes: string;
+  plantedChapter?: string;
+  revealChapter?: string;
+  linkedCharacters?: string[];
+  x: number;
+  y: number;
+  color: string;
+}
+
+export interface DetectiveLink {
+  id: string;
+  fromId: string;
+  toId: string;
+  label?: string;
+  style?: 'solid' | 'dashed';
+  color?: string;
+}
+
+export interface ProjectAdvancedMeta {
+  canonEntries?: CanonEntry[];
+  chapterCanon?: Record<string, CanonStatus>;
+  chapterTension?: Record<string, { score: number; beat?: string }>;
+  snapshots?: ChapterSnapshot[];
+  labScratchpad?: string;
+  clues?: DetectiveClue[];
+  clueLinks?: DetectiveLink[];
 }
 
 export interface StickyPin {
@@ -52,6 +156,8 @@ export interface Chapter {
   pins?: StickyPin[];
   act?: string;
   s?: 'Idea' | 'Borrador' | 'En revisión' | 'Terminado' | string;
+  /** Modo de edición/lectura propio del capítulo (hereda de la obra si se omite) */
+  mode?: WritingMode;
   /** Notas del capítulo */
   n?: string;
   /** Escenas pendientes */
@@ -80,6 +186,8 @@ export interface Project {
   u?: string;
   /** Formato (Historia larga / Relato único) */
   f?: string;
+  /** Modo por defecto: texto clásico, manhwa solo texto o manhwa ilustrado */
+  mode?: WritingMode;
   /** Estado (En progreso / Terminada / Archivada) */
   st?: string;
   /** Visibilidad en la nube (privada por defecto) */
@@ -95,6 +203,8 @@ export interface Project {
   gl?: GlossaryEntry[];
   links?: ConnectionTuple[];
   w?: Record<string, WorldFolderItem[]>;
+  /** Herramientas avanzadas Etapa 7: Canon, Laboratorio y Modo Detective */
+  adv?: ProjectAdvancedMeta;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -169,11 +279,58 @@ export interface SemanticMapMeta {
   hideTip?: boolean;
 }
 
+export type ProfileBannerPreset =
+  | 'obsidian_gold'
+  | 'parchment_ink'
+  | 'constellation'
+  | 'botanical'
+  | 'crimson_velvet'
+  | 'manhwa_noir'
+  | 'sunset_amber'
+  | 'minimal_ruled';
+
+export type ProfileAvatarFrame =
+  | 'classic'
+  | 'double_folio'
+  | 'laurel'
+  | 'celestial'
+  | 'ink_corner'
+  | 'minimal';
+
+export type ProfileOrnament =
+  | 'none'
+  | 'diamond'
+  | 'quill'
+  | 'stars'
+  | 'fleuron'
+  | 'wave';
+
+export type ProfileAccent = 'gold' | 'violet' | 'sage' | 'rose' | 'sky';
+
+export type SocialPlatform =
+  | 'instagram'
+  | 'tiktok'
+  | 'x'
+  | 'youtube'
+  | 'wattpad'
+  | 'ao3'
+  | 'discord'
+  | 'web';
+
+export type SocialLinksMap = Partial<Record<SocialPlatform, string>>;
+
 export interface LocalProfile {
   name: string;
   handle: string;
   bio: string;
   avatar?: string;
+  banner?: string;
+  bannerPreset?: ProfileBannerPreset;
+  avatarFrame?: ProfileAvatarFrame;
+  profileOrnament?: ProfileOrnament;
+  accentColor?: ProfileAccent;
+  profileTitle?: string;
+  socialLinks?: SocialLinksMap;
 }
 
 export type PlaceMapCanvasStyle =

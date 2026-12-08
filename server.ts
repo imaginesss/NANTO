@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import express, { Request, Response } from 'express';
+import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { GoogleGenAI, Type } from '@google/genai';
+import { WebSocket, WebSocketServer } from 'ws';
 
 type ProviderId = 'gemini' | 'openai' | 'deepseek';
 
@@ -561,7 +563,202 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = http.createServer(app);
+
+  // WebSocket en tiempo real para salas comunitarias (aforo máx. 100 miembros)
+  interface RoomClientMeta {
+    ws: WebSocket;
+    roomId: string;
+    uid: string;
+    name: string;
+    handle: string;
+    avatar: string;
+  }
+
+  const roomsMap = new Map<string, Set<RoomClientMeta>>();
+  const clientMetaMap = new Map<WebSocket, RoomClientMeta>();
+  const MAX_ROOM_HARD_CAP = 100;
+
+  const broadcastToRoom = (
+    roomId: string,
+    payload: unknown,
+    exclude?: WebSocket
+  ) => {
+    const clients = roomsMap.get(roomId);
+    if (!clients) return;
+    const raw = JSON.stringify(payload);
+    for (const c of clients) {
+      if (c.ws === exclude) continue;
+      if (c.ws.readyState === WebSocket.OPEN) {
+        c.ws.send(raw);
+      }
+    }
+  };
+
+  const broadcastPresence = (roomId: string) => {
+    const clients = roomsMap.get(roomId);
+    const unique = new Map<
+      string,
+      { uid: string; name: string; handle: string; avatar: string }
+    >();
+    if (clients) {
+      for (const c of clients) {
+        unique.set(c.uid, {
+          uid: c.uid,
+          name: c.name,
+          handle: c.handle,
+          avatar: c.avatar,
+        });
+      }
+    }
+    broadcastToRoom(roomId, {
+      type: 'presence:sync',
+      roomId,
+      online: Array.from(unique.values()),
+    });
+  };
+
+  const leaveCurrentRoom = (ws: WebSocket) => {
+    const meta = clientMetaMap.get(ws);
+    if (!meta) return;
+    clientMetaMap.delete(ws);
+    const set = roomsMap.get(meta.roomId);
+    if (set) {
+      set.delete(meta);
+      if (set.size === 0) {
+        roomsMap.delete(meta.roomId);
+      } else {
+        broadcastPresence(meta.roomId);
+      }
+    }
+  };
+
+  const wss = new WebSocketServer({ server, path: '/ws/rooms' });
+
+  wss.on('connection', (ws) => {
+    ws.on('message', (data) => {
+      try {
+        const msg = JSON.parse(String(data)) as Record<string, unknown>;
+        const type = typeof msg.type === 'string' ? msg.type : '';
+
+        if (type === 'room:join') {
+          const roomId = clampString(msg.roomId, 128).trim();
+          const uid = clampString(msg.uid, 128).trim();
+          const name = clampString(msg.name, 60).trim() || 'Escritor';
+          const handle = clampString(msg.handle, 32).trim();
+          const avatar = clampString(msg.avatar, 120000);
+          const requestedMax =
+            typeof msg.maxMembers === 'number' && msg.maxMembers >= 2
+              ? Math.min(MAX_ROOM_HARD_CAP, Math.floor(msg.maxMembers))
+              : MAX_ROOM_HARD_CAP;
+
+          if (!roomId || !uid) return;
+          leaveCurrentRoom(ws);
+
+          let set = roomsMap.get(roomId);
+          if (!set) {
+            set = new Set();
+            roomsMap.set(roomId, set);
+          }
+
+          const uniqueUids = new Set<string>();
+          for (const c of set) uniqueUids.add(c.uid);
+          if (!uniqueUids.has(uid) && uniqueUids.size >= requestedMax) {
+            ws.send(
+              JSON.stringify({
+                type: 'room:full',
+                roomId,
+                maxMembers: requestedMax,
+              })
+            );
+            return;
+          }
+
+          const meta: RoomClientMeta = { ws, roomId, uid, name, handle, avatar };
+          set.add(meta);
+          clientMetaMap.set(ws, meta);
+          broadcastPresence(roomId);
+          return;
+        }
+
+        if (type === 'room:leave') {
+          leaveCurrentRoom(ws);
+          return;
+        }
+
+        const meta = clientMetaMap.get(ws);
+        if (!meta) return;
+
+        if (type === 'chat:send') {
+          const text = clampString(msg.text, 1500).trim();
+          const id = clampString(msg.id, 128).trim();
+          const kind =
+            msg.kind === 'quote' || msg.kind === 'system' ? msg.kind : 'chat';
+          if (!text || !id) return;
+          broadcastToRoom(
+            meta.roomId,
+            {
+              type: 'chat:message',
+              roomId: meta.roomId,
+              message: {
+                id,
+                senderId: meta.uid,
+                senderName: meta.name,
+                senderHandle: meta.handle,
+                senderAvatar: meta.avatar,
+                text,
+                kind,
+                createdAtMs: Date.now(),
+              },
+            },
+            ws
+          );
+          return;
+        }
+
+        if (type === 'reading:sync') {
+          broadcastToRoom(
+            meta.roomId,
+            {
+              type: 'reading:sync',
+              roomId: meta.roomId,
+              readingTitle: clampString(msg.readingTitle, 140),
+              readingChapter: clampString(msg.readingChapter, 140),
+              readingExcerpt: clampString(msg.readingExcerpt, 25000),
+              scrollPct:
+                typeof msg.scrollPct === 'number'
+                  ? Math.max(0, Math.min(100, msg.scrollPct))
+                  : undefined,
+              updatedBy: meta.name,
+            },
+            ws
+          );
+          return;
+        }
+
+        if (type === 'typing') {
+          broadcastToRoom(
+            meta.roomId,
+            {
+              type: 'typing',
+              roomId: meta.roomId,
+              uid: meta.uid,
+              name: meta.name,
+              isTyping: Boolean(msg.isTyping),
+            },
+            ws
+          );
+        }
+      } catch {
+        // Ignorar payloads malformados
+      }
+    });
+
+    ws.on('close', () => leaveCurrentRoom(ws));
+    ws.on('error', () => leaveCurrentRoom(ws));
+  });
+
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`NANTO servidor escuchando en http://0.0.0.0:${PORT}`);
   });
 }

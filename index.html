@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NANTO — Estudio de escritura creativa</title>
+    <meta
+      name="description"
+      content="Espacio de escritura creativa para novelas, cuentos, guiones y cómic/manhwa con editor por bloques, personajes, universos, cronologías, conexiones narrativas y glosario."
+    />
+    <meta property="og:title" content="NANTO — Estudio de escritura creativa" />
+    <meta
+      property="og:description"
+      content="Espacio de escritura creativa para novelas, cuentos, guiones y cómic/manhwa con editor por bloques, personajes, universos, cronologías, conexiones narrativas y glosario."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="NANTO" />
+    <link rel="icon" type="image/webp" href="/nanto-logo.webp" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Code+Pro:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('nanto-theme');
+          var isDark = saved ? saved === 'dark' : true;
+          document.documentElement.classList.toggle('dark', isDark);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-light-background dark:bg-black text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-accent-gold/30">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

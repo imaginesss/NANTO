@@ -1,0 +1,421 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitives & Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isBoundedList(data, key, maxLen) {
+      return !(key in data) || (data[key] is list && data[key].size() <= maxLen);
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'goal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'goal', 'size', 'center', 'day', 'base', 'days',
+          'timelineColumns', 'timelineConnections', 'semanticEdges',
+          'hideTimelineTip', 'hideSemanticTip', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && isOptionalString(data, 'email', 254)
+        && data.goal is number && data.goal >= 50 && data.goal <= 20000
+        && isOptionalNumber(data, 'size', 14, 32)
+        && isOptionalBool(data, 'center')
+        && isOptionalString(data, 'day', 40)
+        && isOptionalNumber(data, 'base', 0, 50000000)
+        && isBoundedList(data, 'days', 400)
+        && (!( 'days' in data) || data.days.size() == 0 || data.days[0] is string)
+        && isBoundedList(data, 'timelineColumns', 20)
+        && (!( 'timelineColumns' in data) || data.timelineColumns.size() == 0 || data.timelineColumns[0] is map)
+        && isBoundedList(data, 'timelineConnections', 150)
+        && (!( 'timelineConnections' in data) || data.timelineConnections.size() == 0 || data.timelineConnections[0] is map)
+        && isBoundedList(data, 'semanticEdges', 200)
+        && (!( 'semanticEdges' in data) || data.semanticEdges.size() == 0 || data.semanticEdges[0] is map)
+        && isOptionalBool(data, 'hideTimelineTip')
+        && isOptionalBool(data, 'hideSemanticTip')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'handle', 'accountStatus', 'lastActiveAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'name', 'handle', 'bio', 'avatar', 'accountStatus',
+          'worksCount', 'totalWords', 'lastActiveAt', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.name is string && data.name.size() <= 60
+        && data.handle is string && data.handle.size() <= 32
+        && isOptionalString(data, 'bio', 220)
+        && isOptionalString(data, 'avatar', 120000)
+        && data.accountStatus is string && data.accountStatus in ['active', 'archived_old_book']
+        && isOptionalNumber(data, 'worksCount', 0, 5000)
+        && isOptionalNumber(data, 'totalWords', 0, 50000000)
+        && data.lastActiveAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, userId) {
+      return data.keys().hasAll(['ownerId', 'order', 't', 'visibility', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'order', 't', 'k', 'g', 'u', 'f', 'st', 'visibility',
+          'tags', 'cover', 's', 'n', 'songs', 'gl', 'links', 'w',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.order is number && data.order >= 0 && data.order <= 5000
+        && data.t is string && data.t.size() <= 120
+        && isOptionalString(data, 'k', 40)
+        && isOptionalString(data, 'g', 80)
+        && isOptionalString(data, 'u', 40)
+        && isOptionalString(data, 'f', 40)
+        && isOptionalString(data, 'st', 30)
+        && data.visibility is string && data.visibility in ['private', 'public']
+        && isOptionalString(data, 'tags', 300)
+        && isOptionalString(data, 'cover', 200000)
+        && isOptionalString(data, 's', 5000)
+        && isOptionalString(data, 'n', 12000)
+        && isOptionalString(data, 'songs', 4000)
+        && isBoundedList(data, 'gl', 400)
+        && (!( 'gl' in data) || data.gl.size() == 0 || data.gl[0] is map)
+        && isBoundedList(data, 'links', 400)
+        && (!( 'links' in data) || data.links.size() == 0 || data.links[0] is map)
+        && (!( 'w' in data) || data.w is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChapter(data, userId, projectId) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'order', 't', 'x', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'projectId', 'order', 't', 'x', 'b', 'pins',
+          'act', 's', 'n', 'e', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.projectId is string && data.projectId == projectId && isValidId(data.projectId)
+        && data.order is number && data.order >= 0 && data.order <= 2000
+        && data.t is string && data.t.size() <= 160
+        && data.x is string && data.x.size() <= 350000
+        && isBoundedList(data, 'b', 800)
+        && (!( 'b' in data) || data.b.size() == 0 || data.b[0] is map)
+        && isBoundedList(data, 'pins', 100)
+        && (!( 'pins' in data) || data.pins.size() == 0 || data.pins[0] is map)
+        && isOptionalString(data, 'act', 80)
+        && isOptionalString(data, 's', 30)
+        && isOptionalString(data, 'n', 12000)
+        && isOptionalString(data, 'e', 8000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCharacter(data, userId) {
+      return data.keys().hasAll(['ownerId', 'order', 'on', 'v', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'order', 'on', 'v', 'rol', 'origen', 'color', 'pron', 'img',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.order is number && data.order >= 0 && data.order <= 2000
+        && data.on is list && data.on.size() <= 60
+        && (data.on.size() == 0 || data.on[0] is string)
+        && data.v is map
+        && isOptionalString(data, 'rol', 40)
+        && isOptionalString(data, 'origen', 30)
+        && isOptionalString(data, 'color', 20)
+        && isOptionalString(data, 'pron', 30)
+        && isOptionalString(data, 'img', 150000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorldNode(data, userId) {
+      return data.keys().hasAll(['ownerId', 'order', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'order', 'name', 'kind', 'description', 'work', 'meta',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.order is number && data.order >= 0 && data.order <= 2000
+        && data.name is string && data.name.size() <= 120
+        && isOptionalString(data, 'kind', 80)
+        && isOptionalString(data, 'description', 6000)
+        && isOptionalString(data, 'work', 120)
+        && (!( 'meta' in data) || data.meta is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStorycard(data, userId) {
+      return data.keys().hasAll(['ownerId', 'order', 'title', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'order', 'title', 'moment', 'details', 'work', 'meta',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.order is number && data.order >= 0 && data.order <= 2000
+        && data.title is string && data.title.size() <= 160
+        && isOptionalString(data, 'moment', 80)
+        && isOptionalString(data, 'details', 4000)
+        && isOptionalString(data, 'work', 120)
+        && (!( 'meta' in data) || data.meta is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlaceMap(data, userId) {
+      return data.keys().hasAll(['ownerId', 'order', 'name', 'baseStyle', 'pins', 'routes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'order', 'name', 'work', 'baseStyle', 'image', 'pins', 'routes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.order is number && data.order >= 0 && data.order <= 200
+        && data.name is string && data.name.size() <= 120
+        && isOptionalString(data, 'work', 120)
+        && data.baseStyle is string && data.baseStyle in ['topographic', 'parchment', 'stellar', 'grid']
+        && isOptionalString(data, 'image', 350000)
+        && data.pins is list && data.pins.size() <= 200
+        && (data.pins.size() == 0 || data.pins[0] is map)
+        && data.routes is list && data.routes.size() <= 200
+        && (data.routes.size() == 0 || data.routes[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // Perfiles públicos (sin PII)
+    match /profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastActiveAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Editar perfil y estadísticas
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'handle', 'bio', 'avatar', 'worksCount', 'totalWords', 'lastActiveAt', 'updatedAt'
+          ]) ||
+          // Action: Archivar o reactivar cuenta (libro viejo)
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'accountStatus', 'lastActiveAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+    }
+
+    // Cuenta privada (PII estrictamente aislada al titular)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'goal', 'size', 'center', 'day', 'base', 'days',
+          'timelineColumns', 'timelineConnections', 'semanticEdges',
+          'hideTimelineTip', 'hideSemanticTip', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Obras del escritor
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(projectId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(projectId)
+          && isValidProject(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(projectId)
+          && isValidProject(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 't', 'k', 'g', 'u', 'f', 'st', 'visibility',
+            'tags', 'cover', 's', 'n', 'songs', 'gl', 'links', 'w', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(projectId);
+
+        // Capítulos en subcolección (Master Gate sobre el proyecto padre)
+        match /chapters/{chapterId} {
+          allow get: if isOwner(userId)
+            && isValidId(userId) && isValidId(projectId) && isValidId(chapterId)
+            && get(/databases/$(database)/documents/users/$(userId)/projects/$(projectId)).data.ownerId == request.auth.uid;
+          allow list: if isOwner(userId)
+            && resource.data.ownerId == request.auth.uid
+            && resource.data.projectId == projectId;
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId) && isValidId(projectId) && isValidId(chapterId)
+            && isValidChapter(incoming(), userId, projectId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId))
+            && get(/databases/$(database)/documents/users/$(userId)/projects/$(projectId)).data.ownerId == request.auth.uid;
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId) && isValidId(projectId) && isValidId(chapterId)
+            && isValidChapter(incoming(), userId, projectId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'order', 't', 'x', 'b', 'pins', 'act', 's', 'n', 'e', 'updatedAt'
+            ])
+            && get(/databases/$(database)/documents/users/$(userId)/projects/$(projectId)).data.ownerId == request.auth.uid;
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId) && isValidId(projectId) && isValidId(chapterId)
+            && get(/databases/$(database)/documents/users/$(userId)/projects/$(projectId)).data.ownerId == request.auth.uid;
+        }
+      }
+
+      // Personajes
+      match /characters/{characterId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(characterId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(characterId)
+          && isValidCharacter(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(characterId)
+          && isValidCharacter(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'on', 'v', 'rol', 'origen', 'color', 'pron', 'img', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(characterId);
+      }
+
+      // Universos / nodos semánticos
+      match /worlds/{worldId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(worldId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(worldId)
+          && isValidWorldNode(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(worldId)
+          && isValidWorldNode(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'name', 'kind', 'description', 'work', 'meta', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(worldId);
+      }
+
+      // Storycards / línea de tiempo
+      match /storycards/{cardId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(cardId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(cardId)
+          && isValidStorycard(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(cardId)
+          && isValidStorycard(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'title', 'moment', 'details', 'work', 'meta', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(cardId);
+      }
+
+      // Mapas interactivos de lugares (atlas con pines y rutas)
+      match /maps/{mapId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(mapId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(mapId)
+          && isValidPlaceMap(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId) && isValidId(mapId)
+          && isValidPlaceMap(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'name', 'work', 'baseStyle', 'image', 'pins', 'routes', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(mapId);
+      }
+    }
+  }
+}

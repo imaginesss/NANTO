@@ -1,0 +1,436 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Cuenta privada del escritor con preferencias y métricas de escritura (PII aislada, solo legible por su titular).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "UID del propietario (igual a request.auth.uid)."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Correo electrónico privado del titular."
+        },
+        "goal": {
+          "type": "number",
+          "description": "Meta diaria de palabras (50 a 20000)."
+        },
+        "size": {
+          "type": "number",
+          "description": "Tamaño de fuente en el editor (14 a 32)."
+        },
+        "center": {
+          "type": "boolean",
+          "description": "Modo centrar línea activa."
+        },
+        "day": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Fecha actual del contador diario."
+        },
+        "base": {
+          "type": "number",
+          "description": "Conteo base de palabras al iniciar el día."
+        },
+        "days": {
+          "type": "array",
+          "description": "Lista acotada de días activos para cálculo de racha (máx. 400)."
+        },
+        "timelineColumns": {
+          "type": "array",
+          "description": "Columnas personalizables de Planificación (máx. 20)."
+        },
+        "timelineConnections": {
+          "type": "array",
+          "description": "Conexiones personalizadas de la línea de tiempo (máx. 150)."
+        },
+        "semanticEdges": {
+          "type": "array",
+          "description": "Enlaces semánticos entre nodos de universos (máx. 200)."
+        },
+        "hideTimelineTip": {
+          "type": "boolean",
+          "description": "Ocultar nota de ayuda en Planificación."
+        },
+        "hideSemanticTip": {
+          "type": "boolean",
+          "description": "Ocultar nota de ayuda en Universos."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de servidor al crear la cuenta."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de servidor de la última actualización."
+        }
+      },
+      "required": ["uid", "goal", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Perfil público del escritor sin PII (correo oculto) con estado de archivo temporal libro viejo (>30 días).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "avatar": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "archived_old_book"]
+        },
+        "worksCount": {
+          "type": "number"
+        },
+        "totalWords": {
+          "type": "number"
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "handle", "accountStatus", "lastActiveAt", "createdAt", "updatedAt"]
+    },
+    "ProjectDoc": {
+      "title": "ProjectDoc",
+      "description": "Metadatos de una obra literaria del escritor. Los capítulos se almacenan en su subcolección.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "order": {
+          "type": "number"
+        },
+        "t": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "k": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "g": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "u": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "f": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "st": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["private", "public"]
+        },
+        "tags": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "cover": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "s": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "n": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "songs": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "gl": {
+          "type": "array"
+        },
+        "links": {
+          "type": "array"
+        },
+        "w": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "order", "t", "visibility", "createdAt", "updatedAt"]
+    },
+    "ChapterDoc": {
+      "title": "ChapterDoc",
+      "description": "Capítulo individual perteneciente a una obra en subcolección para respetar el límite de 1 MB.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "projectId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "order": {
+          "type": "number"
+        },
+        "t": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "x": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "b": {
+          "type": "array"
+        },
+        "pins": {
+          "type": "array"
+        },
+        "act": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "s": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "n": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "e": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "projectId", "order", "t", "x", "createdAt", "updatedAt"]
+    },
+    "CharacterDoc": {
+      "title": "CharacterDoc",
+      "description": "Ficha de personaje del escritor.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "order": {
+          "type": "number"
+        },
+        "on": {
+          "type": "array"
+        },
+        "v": {
+          "type": "object"
+        },
+        "rol": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "origen": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "pron": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "img": {
+          "type": "string",
+          "maxLength": 150000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "order", "on", "v", "createdAt", "updatedAt"]
+    },
+    "WorldNodeDoc": {
+      "title": "WorldNodeDoc",
+      "description": "Concepto o lugar del mapa semántico de universos.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "order": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "work": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "meta": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "order", "name", "createdAt", "updatedAt"]
+    },
+    "StorycardDoc": {
+      "title": "StorycardDoc",
+      "description": "Nota Storycard / hito de línea de tiempo y columnas Kanban.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "order": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "moment": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "work": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "meta": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "order", "title", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Documento privado de preferencias y racha del escritor (solo el propietario)."
+    },
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Perfil público sin PII con estado de archivo temporal libro viejo."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectDoc" },
+      "description": "Obras literarias del escritor."
+    },
+    "/users/{userId}/projects/{projectId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/ChapterDoc" },
+      "description": "Capítulos individuales en subcolección."
+    },
+    "/users/{userId}/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/CharacterDoc" },
+      "description": "Fichas de personajes del escritor."
+    },
+    "/users/{userId}/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/WorldNodeDoc" },
+      "description": "Nodos del mapa semántico de universos."
+    },
+    "/users/{userId}/storycards/{cardId}": {
+      "schema": { "$ref": "#/entities/StorycardDoc" },
+      "description": "Storycards e hitos de la línea de tiempo y columnas."
+    }
+  }
+}

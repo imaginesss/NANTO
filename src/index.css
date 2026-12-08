@@ -1,0 +1,101 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Acento e indicadores */
+  --color-accent-gold: #D8C56A;
+  --color-success: #4ADE80;
+  --color-warning: #FBBF24;
+
+  /* Paleta oscura original de NANTO */
+  --color-dark-primary: #F5E183;
+  --color-dark-on-primary: #393000;
+  --color-dark-primary-container: #D8C56A;
+  --color-dark-on-primary-container: #1A1600;
+  --color-dark-secondary: #D2C79B;
+  --color-dark-tertiary: #E4DDFF;
+  --color-dark-background: #000000;
+  --color-dark-surface: #121318;
+  --color-dark-surface-dim: #0B0C10;
+  --color-dark-surface-container-low: #1A1B20;
+  --color-dark-surface-container: #1E1F24;
+  --color-dark-surface-container-high: #292A2F;
+  --color-dark-surface-container-highest: #34343A;
+  --color-dark-on-surface: #E3E2E9;
+  --color-dark-on-surface-variant: #CDC6B3;
+  --color-dark-outline-variant: #4B4738;
+
+  /* Paleta clara original de NANTO */
+  --color-light-primary: #6C5E0A;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #D8C56A;
+  --color-light-on-primary-container: #221C00;
+  --color-light-secondary: #665E3B;
+  --color-light-tertiary: #5F5791;
+  --color-light-background: #FAF8FF;
+  --color-light-surface: #FAF8FF;
+  --color-light-surface-dim: #DCD9E0;
+  --color-light-surface-container-low: #F4F3FA;
+  --color-light-surface-container: #EEEDF4;
+  --color-light-surface-container-high: #E9E7EE;
+  --color-light-surface-container-highest: #E3E2E9;
+  --color-light-on-surface: #1A1B20;
+  --color-light-on-surface-variant: #4B4738;
+  --color-light-outline-variant: #CDC6B3;
+
+  /* Tipografía original de NANTO */
+  --font-headline: "Crimson Pro", Georgia, serif;
+  --font-title: "Commissioner", system-ui, sans-serif;
+  --font-body: "Commissioner", system-ui, sans-serif;
+  --font-label: "Commissioner", system-ui, sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  /* Estilo limpio para la barra de progreso nativa en Inicio */
+  progress.nanto-progress {
+    appearance: none;
+    height: 0.5rem;
+    border-radius: 9999px;
+    overflow: hidden;
+  }
+  progress.nanto-progress::-webkit-progress-bar {
+    background-color: var(--color-light-surface-container-highest);
+    border-radius: 9999px;
+  }
+  html.dark progress.nanto-progress::-webkit-progress-bar {
+    background-color: var(--color-dark-surface-container-highest);
+  }
+  progress.nanto-progress::-webkit-progress-value {
+    background-color: var(--color-accent-gold);
+    border-radius: 9999px;
+    transition: width 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  progress.nanto-progress::-moz-progress-bar {
+    background-color: var(--color-accent-gold);
+    border-radius: 9999px;
+  }
+}
+
+/* Lomos verticales del glosario */
+.nanto-spine {
+  writing-mode: vertical-rl;
+}
+
+/* Ocultar barra de desplazamiento en tiras horizontales táctiles */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

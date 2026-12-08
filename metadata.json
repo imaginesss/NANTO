@@ -1,0 +1,6 @@
+{
+  "name": "NANTO",
+  "description": "Espacio de escritura creativa para novelas, cuentos, guiones y cómic/manhwa con editor por bloques, personajes, universos, cronologías, conexiones narrativas y glosario.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

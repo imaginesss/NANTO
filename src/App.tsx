@@ -42,6 +42,7 @@ export default function App() {
   const {
     data,
     theme,
+    setTheme,
     toggleTheme,
     saveStatus,
     totalWords,
@@ -61,25 +62,42 @@ export default function App() {
   } = useNantoStore();
 
   const [palette, setPalette] = useState<PaletteId>(() => {
-    const saved = localStorage.getItem(PALETTE_STORAGE_KEY);
-    return saved === 'nanto' ? 'nanto' : 'nans';
+    try {
+      const saved = localStorage.getItem(PALETTE_STORAGE_KEY);
+      return saved === 'nanto' ? 'nanto' : 'nans';
+    } catch {
+      return 'nans';
+    }
   });
 
   const [themeModePref, setThemeModePref] = useState<ThemeModePreference>(() => {
-    const saved = localStorage.getItem(MODE_PREF_STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark' || saved === 'system') {
-      return saved;
+    try {
+      const saved = localStorage.getItem(MODE_PREF_STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark' || saved === 'system') {
+        return saved;
+      }
+      return theme;
+    } catch {
+      return theme;
     }
-    return theme;
   });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-palette', palette);
-    localStorage.setItem(PALETTE_STORAGE_KEY, palette);
+    try {
+      localStorage.setItem(PALETTE_STORAGE_KEY, palette);
+    } catch {
+      // ignora errores de almacenamiento local
+    }
   }, [palette]);
 
   useEffect(() => {
-    localStorage.setItem(MODE_PREF_STORAGE_KEY, themeModePref);
+    try {
+      localStorage.setItem(MODE_PREF_STORAGE_KEY, themeModePref);
+    } catch {
+      // ignora errores de almacenamiento local
+    }
+
     const applyDesiredTheme = () => {
       const targetTheme: 'light' | 'dark' =
         themeModePref === 'system'
@@ -87,9 +105,7 @@ export default function App() {
             ? 'dark'
             : 'light'
           : themeModePref;
-      if (theme !== targetTheme) {
-        toggleTheme();
-      }
+      setTheme(targetTheme);
     };
 
     applyDesiredTheme();
@@ -100,7 +116,7 @@ export default function App() {
       mq.addEventListener('change', listener);
       return () => mq.removeEventListener('change', listener);
     }
-  }, [themeModePref, theme, toggleTheme]);
+  }, [themeModePref, setTheme]);
 
   const isOnline = useOnlineStatus();
   const cloudAuth = useCloudAuth({
@@ -316,7 +332,7 @@ export default function App() {
 
       {/* Columna principal */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Cabecera móvil minimalista (sin botón de tema en inicio) */}
+        {/* Cabecera móvil minimalista */}
         <header className="lg:hidden sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-background/95 dark:bg-dark-background/95 backdrop-blur">
           <button
             type="button"
@@ -334,6 +350,8 @@ export default function App() {
           <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant truncate px-2">
             {SECTION_LABELS[activeSection]}
           </span>
+
+          <span className="w-9 h-9 shrink-0" aria-hidden="true" />
         </header>
 
         {/* Indicador de modo sin conexión */}

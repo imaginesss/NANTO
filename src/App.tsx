@@ -337,7 +337,7 @@ export default function App() {
     );
   }
   return (
-    <div className="min-h-screen flex bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface transition-colors">
+    <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden flex bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface transition-colors">
       {/* Barra lateral de escritorio */}
       <Sidebar
         activeSection={activeSection}
@@ -360,9 +360,9 @@ export default function App() {
       />
 
       {/* Columna principal */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Cabecera móvil minimalista */}
-        <header className="lg:hidden sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-background/95 dark:bg-dark-background/95 backdrop-blur">
+      <div className="flex-1 min-w-0 max-w-full overflow-x-hidden flex flex-col">
+        {/* Cabecera móvil limpia */}
+        <header className="lg:hidden sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-background/95 dark:bg-dark-background/95 backdrop-blur-sm">
           <button
             type="button"
             onClick={() => navigate('inicio')}
@@ -371,7 +371,7 @@ export default function App() {
             <img
               src="/nanto-logo.png"
               alt="Logo de NANTO"
-              className="w-auto h-16 rounded object-contain"
+              className="w-auto h-10 rounded object-contain"
             />
             <span className="font-headline text-lg font-semibold">NANTO</span>
           </button>
@@ -380,7 +380,7 @@ export default function App() {
             {SECTION_LABELS[activeSection]}
           </span>
 
-          <span className="w-9 h-9 shrink-0" aria-hidden="true" />
+          <span className="w-8 h-8 shrink-0" aria-hidden="true" />
         </header>
 
         {/* Indicador de modo sin conexión */}
@@ -425,7 +425,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void cloudAuth.uploadLocalToCloud()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent-gold text-light-on-primary-container text-xs font-medium"
                 >
                   <CloudUpload className="w-3.5 h-3.5" />
                   Subir datos locales a la nube
@@ -434,7 +434,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={cloudAuth.useCloudSnapshot}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
                   >
                     <DownloadCloud className="w-3.5 h-3.5" />
                     Cargar copia de la nube
@@ -462,7 +462,7 @@ export default function App() {
                 type="button"
                 disabled={cloudAuth.authBusy || !isOnline}
                 onClick={() => void cloudAuth.toggleArchiveStatus('active')}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium shrink-0 disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-accent-gold text-light-on-primary-container text-xs font-medium shrink-0 disabled:opacity-50"
               >
                 <RotateCcw className="w-3 h-3" />
                 Reactivar cuenta
@@ -472,12 +472,12 @@ export default function App() {
         )}
 
         {/* Contenido activo */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-10 pt-6 pb-28 lg:pb-12">
+        <main className="flex-1 min-w-0 max-w-full overflow-x-hidden px-4 sm:px-6 lg:px-10 pt-5 pb-28 lg:pb-12">
           {activeSection === 'inicio' && (
             <>
-              <div className="max-w-5xl w-full mx-auto mb-5">
+              <div className="max-w-5xl w-full mx-auto mb-4">
                 {!guideBannerDismissed ? (
-                  <div className="rounded-2xl border border-accent-gold/50 bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                  <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
                       <span className="w-9 h-9 rounded-xl bg-accent-gold text-light-on-primary-container inline-flex items-center justify-center shrink-0 mt-0.5">
                         <Sparkles className="w-4 h-4" />
@@ -747,7 +747,7 @@ export default function App() {
         onCreate={handleCreateProject}
       />
 
-      {/* Guía rápida de inicio por diapositivas, secciones y herramientas */}
+      {/* Guía rápida de inicio */}
       <QuickGuideModal
         open={guideOpen}
         onClose={() => setGuideOpen(false)}

@@ -25,13 +25,22 @@ import {
   Project,
   SemanticEdge,
   SemanticNodeMeta,
+  TimelineBackupSnapshot,
   TimelineColumn,
   TimelineConnection,
+  TimelineCustomField,
   TimelineItemMeta,
+  ToolPreferences,
   WorldTuple,
+  WritingStorycard,
 } from '../types/nanto';
 import { sanitizeSocialLinks } from './socialLinks';
-import { allWordCount, createEmptyData, normalizeNantoData } from './nantoUtils';
+import {
+  allWordCount,
+  createEmptyData,
+  normalizeNantoData,
+  normalizeToolPrefs,
+} from './nantoUtils';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 export type AccountArchiveStatus = 'active' | 'archived_old_book';
@@ -54,6 +63,7 @@ export interface CloudDocInventory {
   characterIds: Set<string>;
   worldIds: Set<string>;
   storycardIds: Set<string>;
+  writingCardIds: Set<string>;
   mapIds: Set<string>;
   hashes: Map<string, string>;
 }
@@ -67,6 +77,7 @@ export function createEmptyInventory(): CloudDocInventory {
     characterIds: new Set(),
     worldIds: new Set(),
     storycardIds: new Set(),
+    writingCardIds: new Set(),
     mapIds: new Set(),
     hashes: new Map(),
   };
@@ -164,6 +175,72 @@ function buildUserFields(email: string | null | undefined, data: NantoData) {
       })
     );
 
+  const timelineCustomFields = (data.timelineMeta?.customFields || [])
+    .slice(0, 30)
+    .map((f) =>
+      stripUndefined({
+        id: clampStr(f.id, 64),
+        label: clampStr(f.label, 60),
+        type:
+          f.type === 'textarea' ||
+          f.type === 'select' ||
+          f.type === 'tags' ||
+          f.type === 'date' ||
+          f.type === 'link'
+            ? f.type
+            : 'text',
+        placeholder: f.placeholder ? clampStr(f.placeholder, 100) : undefined,
+        options: Array.isArray(f.options)
+          ? f.options.slice(0, 30).map((o) => clampStr(String(o), 60))
+          : undefined,
+        showOnCard: Boolean(f.showOnCard),
+      })
+    );
+  const timelineHistory = (data.timelineMeta?.history || [])
+    .slice(0, 12)
+    .map((snap) =>
+      stripUndefined({
+        id: clampStr(snap.id, 64),
+        label: clampStr(snap.label, 80),
+        createdAt: clampStr(snap.createdAt, 40),
+        items: (snap.items || []).slice(0, 200).map((t) => ({
+          t: clampStr(t[0] ?? '', 120),
+          m: clampStr(t[1] ?? '', 60),
+          d: clampStr(t[2] ?? '', 400),
+          w: clampStr(t[3] ?? '', 80),
+        })),
+        itemMetas: (snap.itemMetas || []).slice(0, 200).map((im) =>
+          stripUndefined({
+            color: im.color ? clampStr(im.color, 20) : undefined,
+            side: im.side,
+            shape: im.shape,
+            columnId: im.columnId ? clampStr(im.columnId, 64) : undefined,
+            customValues:
+              im.customValues && typeof im.customValues === 'object'
+                ? Object.fromEntries(
+                    Object.entries(im.customValues)
+                      .slice(0, 30)
+                      .map(([k, v]) => [clampStr(k, 64), clampStr(String(v ?? ''), 300)])
+                  )
+                : undefined,
+          })
+        ),
+        customFields: (snap.customFields || []).slice(0, 30).map((f) =>
+          stripUndefined({
+            id: clampStr(f.id, 64),
+            label: clampStr(f.label, 60),
+            type: f.type,
+            placeholder: f.placeholder ? clampStr(f.placeholder, 100) : undefined,
+            options: Array.isArray(f.options)
+              ? f.options.slice(0, 30).map((o) => clampStr(String(o), 60))
+              : undefined,
+            showOnCard: Boolean(f.showOnCard),
+          })
+        ),
+      })
+    );
+  const normPrefs = normalizeToolPrefs(data.toolPrefs);
+
   return stripUndefined({
     email: email ? clampStr(email, 254) : '',
     goal: clampNum(data.goal, 50, 20000, 500),
@@ -174,6 +251,12 @@ function buildUserFields(email: string | null | undefined, data: NantoData) {
     days,
     timelineColumns,
     timelineConnections,
+    timelineCustomFields,
+    timelineHistory,
+    toolPrefs: {
+      activeSections: normPrefs.activeSections.slice(0, 20),
+      savedSections: normPrefs.savedSections.slice(0, 20),
+    },
     semanticEdges,
     hideTimelineTip: Boolean(data.timelineMeta?.hideTip),
     hideSemanticTip: Boolean(data.semanticMapMeta?.hideTip),
@@ -455,6 +538,13 @@ function buildStorycardFields(
   meta: TimelineItemMeta | undefined,
   order: number
 ) {
+  const cleanCustomValues: Record<string, string> = {};
+  if (meta?.customValues && typeof meta.customValues === 'object') {
+    for (const [k, v] of Object.entries(meta.customValues).slice(0, 30)) {
+      const ck = clampStr(k, 64);
+      if (ck) cleanCustomValues[ck] = clampStr(String(v ?? ''), 1500);
+    }
+  }
   return stripUndefined({
     order: clampNum(order, 0, 2000, 0),
     title: clampStr(tuple[0] || '', 160),
@@ -469,7 +559,31 @@ function buildStorycardFields(
       y: typeof meta?.y === 'number' ? meta.y : undefined,
       highlight: meta?.highlight,
       columnId: meta?.columnId ? clampStr(meta.columnId, 64) : undefined,
+      customValues:
+        Object.keys(cleanCustomValues).length > 0 ? cleanCustomValues : undefined,
     }),
+  });
+}
+
+function buildWritingCardFields(card: WritingStorycard, order: number) {
+  const tags = Array.isArray(card.tags)
+    ? card.tags
+        .map((t) => clampStr(String(t).trim(), 32))
+        .filter(Boolean)
+        .slice(0, 12)
+    : [];
+  return stripUndefined({
+    order: clampNum(order, 0, 2000, 0),
+    work: clampStr(card.work || '', 120),
+    title: clampStr(card.title || 'Sin título', 140),
+    linkKind: card.linkKind,
+    linkTarget: card.linkTarget ? clampStr(card.linkTarget, 120) : '',
+    couldHappen: clampStr(card.couldHappen || '', 3000),
+    cannotHappen: clampStr(card.cannotHappen || '', 3000),
+    notes: card.notes ? clampStr(card.notes, 2000) : '',
+    tags,
+    pinned: Boolean(card.pinned),
+    color: card.color ? clampStr(card.color, 20) : '#D8C56A',
   });
 }
 
@@ -586,51 +700,61 @@ export async function loadCloudData(uid: string): Promise<CloudLoadResult> {
   const charactersPath = `users/${uid}/characters`;
   const worldsPath = `users/${uid}/worlds`;
   const storycardsPath = `users/${uid}/storycards`;
+  const writingCardsPath = `users/${uid}/writingCards`;
   const mapsPath = `users/${uid}/maps`;
 
   let projSnap;
   let charSnap;
   let worldSnap;
   let cardSnap;
+  let writingCardSnap;
   let mapSnap;
   try {
-    [projSnap, charSnap, worldSnap, cardSnap, mapSnap] = await Promise.all([
-      getDocs(
-        query(
-          collection(db, projectsPath),
-          where('ownerId', '==', uid),
-          limit(150)
-        )
-      ),
-      getDocs(
-        query(
-          collection(db, charactersPath),
-          where('ownerId', '==', uid),
-          limit(400)
-        )
-      ),
-      getDocs(
-        query(
-          collection(db, worldsPath),
-          where('ownerId', '==', uid),
-          limit(400)
-        )
-      ),
-      getDocs(
-        query(
-          collection(db, storycardsPath),
-          where('ownerId', '==', uid),
-          limit(500)
-        )
-      ),
-      getDocs(
-        query(
-          collection(db, mapsPath),
-          where('ownerId', '==', uid),
-          limit(80)
-        )
-      ),
-    ]);
+    [projSnap, charSnap, worldSnap, cardSnap, writingCardSnap, mapSnap] =
+      await Promise.all([
+        getDocs(
+          query(
+            collection(db, projectsPath),
+            where('ownerId', '==', uid),
+            limit(150)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, charactersPath),
+            where('ownerId', '==', uid),
+            limit(400)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, worldsPath),
+            where('ownerId', '==', uid),
+            limit(400)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, storycardsPath),
+            where('ownerId', '==', uid),
+            limit(500)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, writingCardsPath),
+            where('ownerId', '==', uid),
+            limit(500)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, mapsPath),
+            where('ownerId', '==', uid),
+            limit(80)
+          )
+        ),
+      ]);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, projectsPath);
   }
@@ -642,6 +766,7 @@ export async function loadCloudData(uid: string): Promise<CloudLoadResult> {
     !charSnap.empty ||
     !worldSnap.empty ||
     !cardSnap.empty ||
+    !writingCardSnap.empty ||
     !mapSnap.empty;
 
   if (!hasCloudData) {
@@ -825,6 +950,45 @@ export async function loadCloudData(uid: string): Promise<CloudLoadResult> {
     );
   });
 
+  const sortedWritingCards = [...writingCardSnap.docs].sort(
+    (a, b) => Number(a.data().order ?? 0) - Number(b.data().order ?? 0)
+  );
+  const writingStorycards: WritingStorycard[] = sortedWritingCards.map(
+    (wDoc, idx) => {
+      inventory.writingCardIds.add(wDoc.id);
+      const wd = wDoc.data();
+      const createdDate = tsToDate(wd.createdAt);
+      const updatedDate = tsToDate(wd.updatedAt);
+      const item: WritingStorycard = {
+        id: wDoc.id,
+        work: String(wd.work ?? ''),
+        title: String(wd.title ?? 'Sin título'),
+        linkKind: (wd.linkKind as WritingStorycard['linkKind']) || 'idea',
+        linkTarget:
+          typeof wd.linkTarget === 'string' && wd.linkTarget
+            ? wd.linkTarget
+            : undefined,
+        couldHappen: String(wd.couldHappen ?? ''),
+        cannotHappen: String(wd.cannotHappen ?? ''),
+        notes: typeof wd.notes === 'string' && wd.notes ? wd.notes : undefined,
+        tags: Array.isArray(wd.tags) ? wd.tags.map(String) : undefined,
+        pinned: Boolean(wd.pinned),
+        color: typeof wd.color === 'string' && wd.color ? wd.color : '#D8C56A',
+        createdAt: createdDate
+          ? createdDate.toISOString()
+          : new Date().toISOString(),
+        updatedAt: updatedDate
+          ? updatedDate.toISOString()
+          : new Date().toISOString(),
+      };
+      inventory.hashes.set(
+        `wcard:${wDoc.id}`,
+        stableHash(buildWritingCardFields(item, idx))
+      );
+      return item;
+    }
+  );
+
   const sortedMaps = [...mapSnap.docs].sort(
     (a, b) => Number(a.data().order ?? 0) - Number(b.data().order ?? 0)
   );
@@ -908,6 +1072,32 @@ export async function loadCloudData(uid: string): Promise<CloudLoadResult> {
       columns: Array.isArray(ud.timelineColumns) && ud.timelineColumns.length > 0
         ? (ud.timelineColumns as TimelineColumn[])
         : undefined,
+      customFields: Array.isArray(ud.timelineCustomFields)
+        ? (ud.timelineCustomFields as TimelineCustomField[])
+        : undefined,
+      history: Array.isArray(ud.timelineHistory)
+        ? (ud.timelineHistory as Array<{
+            id?: string;
+            label?: string;
+            createdAt?: string;
+            items?: Array<{ t?: string; m?: string; d?: string; w?: string } | PlanTuple>;
+            itemMetas?: TimelineItemMeta[];
+            customFields?: TimelineCustomField[];
+          }>).map((snap, sIdx): TimelineBackupSnapshot => ({
+            id: String(snap?.id || `snap_${sIdx}`),
+            label: String(snap?.label || 'Respaldo'),
+            createdAt: String(snap?.createdAt || new Date().toISOString()),
+            items: Array.isArray(snap?.items)
+              ? snap.items.map((it): PlanTuple =>
+                  Array.isArray(it)
+                    ? [String(it[0] ?? ''), String(it[1] ?? ''), String(it[2] ?? ''), String(it[3] ?? '')]
+                    : [String(it?.t ?? ''), String(it?.m ?? ''), String(it?.d ?? ''), String(it?.w ?? '')]
+                )
+              : [],
+            itemMetas: Array.isArray(snap?.itemMetas) ? snap.itemMetas : [],
+            customFields: Array.isArray(snap?.customFields) ? snap.customFields : [],
+          }))
+        : undefined,
       hideTip: Boolean(ud.hideTimelineTip),
     },
     semanticMapMeta: {
@@ -918,6 +1108,11 @@ export async function loadCloudData(uid: string): Promise<CloudLoadResult> {
       hideTip: Boolean(ud.hideSemanticTip),
     },
     placeMaps,
+    writingStorycards,
+    toolPrefs:
+      ud.toolPrefs && typeof ud.toolPrefs === 'object'
+        ? normalizeToolPrefs(ud.toolPrefs as Partial<ToolPreferences>)
+        : undefined,
     x: {
       personajes: characters,
       universos: worlds,
@@ -1379,6 +1574,61 @@ export async function syncDataToCloud(params: {
         await deleteDoc(doc(db, 'users', uid, 'maps', oldId));
         inventory.mapIds.delete(oldId);
         inventory.hashes.delete(`map:${oldId}`);
+        writes += 1;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+    }
+  }
+
+  // 8. Storycards contextuales de escritura (/users/{uid}/writingCards/{cardId})
+  const wCards = data.writingStorycards || [];
+  const desiredWCardIds = new Set<string>();
+  for (let i = 0; i < wCards.length; i += 1) {
+    const wc = wCards[i];
+    const safeId = /^[a-zA-Z0-9_-]{1,128}$/.test(wc.id)
+      ? wc.id
+      : `wcard_${i}`;
+    desiredWCardIds.add(safeId);
+    const fields = buildWritingCardFields(wc, i);
+    const hash = stableHash(fields);
+    const exists = inventory.writingCardIds.has(safeId);
+    const path = `users/${uid}/writingCards/${safeId}`;
+
+    if (forceAll || !exists || inventory.hashes.get(`wcard:${safeId}`) !== hash) {
+      try {
+        if (!exists) {
+          await setDoc(doc(db, 'users', uid, 'writingCards', safeId), {
+            ownerId: uid,
+            ...fields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          inventory.writingCardIds.add(safeId);
+        } else {
+          await updateDoc(doc(db, 'users', uid, 'writingCards', safeId), {
+            ...fields,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        inventory.hashes.set(`wcard:${safeId}`, hash);
+        writes += 1;
+      } catch (error) {
+        handleFirestoreError(
+          error,
+          exists ? OperationType.UPDATE : OperationType.CREATE,
+          path
+        );
+      }
+    }
+  }
+  for (const oldId of [...inventory.writingCardIds]) {
+    if (!desiredWCardIds.has(oldId)) {
+      const path = `users/${uid}/writingCards/${oldId}`;
+      try {
+        await deleteDoc(doc(db, 'users', uid, 'writingCards', oldId));
+        inventory.writingCardIds.delete(oldId);
+        inventory.hashes.delete(`wcard:${oldId}`);
         writes += 1;
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, path);

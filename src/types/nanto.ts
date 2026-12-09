@@ -8,6 +8,7 @@ export type SectionId =
   | 'planificacion'
   | 'comunidad'
   | 'perfil'
+  | 'sugerencias'
   | 'configuracion';
 
 export type EditorTab =
@@ -231,6 +232,23 @@ export interface TimelineColumn {
   color?: string;
 }
 
+export type TimelineFieldType =
+  | 'text'
+  | 'textarea'
+  | 'select'
+  | 'tags'
+  | 'date'
+  | 'link';
+
+export interface TimelineCustomField {
+  id: string;
+  label: string;
+  type: TimelineFieldType;
+  placeholder?: string;
+  options?: string[];
+  showOnCard?: boolean;
+}
+
 export interface TimelineItemMeta {
   color?: string;
   side?: 'top' | 'bottom';
@@ -239,6 +257,8 @@ export interface TimelineItemMeta {
   y?: number;
   highlight?: boolean;
   columnId?: string;
+  /** Valores de campos personalizados por ID de campo */
+  customValues?: Record<string, string>;
 }
 
 export interface TimelineConnection {
@@ -249,11 +269,58 @@ export interface TimelineConnection {
   label?: string;
 }
 
+export interface TimelineBackupSnapshot {
+  id: string;
+  label: string;
+  createdAt: string;
+  items: PlanTuple[];
+  itemMetas: TimelineItemMeta[];
+  customFields: TimelineCustomField[];
+}
+
 export interface TimelineMeta {
   items: TimelineItemMeta[];
   connections: TimelineConnection[];
   columns?: TimelineColumn[];
+  customFields?: TimelineCustomField[];
+  history?: TimelineBackupSnapshot[];
   hideTip?: boolean;
+}
+
+export type StorycardLinkKind =
+  | 'historia'
+  | 'personaje'
+  | 'lugar'
+  | 'escena'
+  | 'trama'
+  | 'dialogo'
+  | 'idea'
+  | 'investigar';
+
+export interface WritingStorycard {
+  id: string;
+  /** Nombre de la obra vinculada (elegir historia primero) */
+  work: string;
+  title: string;
+  linkKind: StorycardLinkKind;
+  linkTarget?: string;
+  /** Qué podría pasar */
+  couldHappen: string;
+  /** Qué no puede pasar */
+  cannotHappen: string;
+  notes?: string;
+  tags?: string[];
+  pinned?: boolean;
+  color?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ToolPreferences {
+  /** Secciones fijadas/activas en la navegación principal (en orden) */
+  activeSections: SectionId[];
+  /** Secciones guardadas en el menú "Guardadas / Más herramientas" */
+  savedSections: SectionId[];
 }
 
 export interface SemanticNodeMeta {
@@ -387,6 +454,10 @@ export interface NantoData {
   timelineMeta?: TimelineMeta;
   semanticMapMeta?: SemanticMapMeta;
   placeMaps?: PlaceMap[];
+  /** Storycards contextuales ("qué podría pasar / qué no puede pasar") */
+  writingStorycards?: WritingStorycard[];
+  /** Preferencias de herramientas activas vs. guardadas */
+  toolPrefs?: ToolPreferences;
   x: {
     personajes: CharacterItem[];
     universos: WorldTuple[];
@@ -512,6 +583,56 @@ export const MAP_LAYERS = [
   'Secretos',
 ] as const;
 
+export const STORYCARD_LINK_KINDS: ReadonlyArray<{
+  id: StorycardLinkKind;
+  label: string;
+  placeholder: string;
+}> = [
+  { id: 'historia', label: 'Historia', placeholder: 'Arco o tema general…' },
+  { id: 'personaje', label: 'Personaje', placeholder: 'Nombre del personaje…' },
+  { id: 'lugar', label: 'Lugar', placeholder: 'Ciudad, sala o escenario…' },
+  { id: 'escena', label: 'Escena', placeholder: 'Capítulo o escena…' },
+  { id: 'trama', label: 'Trama', placeholder: 'Subtrama o conflicto…' },
+  { id: 'dialogo', label: 'Diálogo', placeholder: 'Hablantes o réplica clave…' },
+  { id: 'idea', label: 'Idea', placeholder: 'Concepto o giro…' },
+  { id: 'investigar', label: 'Investigar', placeholder: 'Tema o dato a verificar…' },
+];
+
+export const TIMELINE_FIELD_PRESETS: ReadonlyArray<
+  Omit<TimelineCustomField, 'id'>
+> = [
+  { label: 'Fecha / era', type: 'date', placeholder: 'Ej. Año 412, Era del Sol', showOnCard: true },
+  { label: 'Escena', type: 'text', placeholder: 'Ej. Cap. 3 — Escena 2', showOnCard: true },
+  { label: 'Personajes', type: 'tags', placeholder: 'Ej. Elena, Mateo', showOnCard: true },
+  { label: 'Lugar', type: 'text', placeholder: 'Ej. Torre de obsidiana', showOnCard: false },
+  {
+    label: 'Estado',
+    type: 'select',
+    options: ['Borrador', 'Confirmado', 'En duda', 'Descartado'],
+    showOnCard: true,
+  },
+  { label: 'Referencias', type: 'link', placeholder: 'Capítulo, nota o enlace…', showOnCard: false },
+];
+
+export const DEFAULT_ACTIVE_SECTIONS: SectionId[] = [
+  'inicio',
+  'biblioteca',
+  'editor',
+  'personajes',
+  'universos',
+  'planificacion',
+  'ia',
+  'comunidad',
+  'perfil',
+  'sugerencias',
+  'configuracion',
+];
+
+export const LOCKED_SECTIONS: ReadonlyArray<SectionId> = [
+  'inicio',
+  'configuracion',
+];
+
 export const SECTION_LABELS: Record<SectionId, string> = {
   inicio: 'Inicio',
   biblioteca: 'Biblioteca',
@@ -522,5 +643,6 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   planificacion: 'Planificación',
   comunidad: 'Comunidad',
   perfil: 'Perfil',
+  sugerencias: 'Sugerencias',
   configuracion: 'Configuración',
 };

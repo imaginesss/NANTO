@@ -3,11 +3,64 @@ import {
   Chapter,
   ChapterBlock,
   CharacterItem,
+  DEFAULT_ACTIVE_SECTIONS,
+  LOCKED_SECTIONS,
   NantoData,
   PlanTuple,
   Project,
+  SectionId,
+  StorycardLinkKind,
+  ToolPreferences,
   WorldTuple,
+  WritingStorycard,
 } from '../types/nanto';
+
+const VALID_SECTIONS = new Set<SectionId>(DEFAULT_ACTIVE_SECTIONS);
+const VALID_LINK_KINDS = new Set<StorycardLinkKind>([
+  'historia',
+  'personaje',
+  'lugar',
+  'escena',
+  'trama',
+  'dialogo',
+  'idea',
+  'investigar',
+]);
+
+export function normalizeToolPrefs(raw?: Partial<ToolPreferences> | null): ToolPreferences {
+  const seen = new Set<SectionId>();
+  const active: SectionId[] = [];
+  const saved: SectionId[] = [];
+
+  if (Array.isArray(raw?.activeSections)) {
+    for (const id of raw.activeSections) {
+      if (VALID_SECTIONS.has(id) && !seen.has(id)) {
+        seen.add(id);
+        active.push(id);
+      }
+    }
+  }
+  if (Array.isArray(raw?.savedSections)) {
+    for (const id of raw.savedSections) {
+      if (VALID_SECTIONS.has(id) && !seen.has(id)) {
+        if (LOCKED_SECTIONS.includes(id)) {
+          seen.add(id);
+          active.push(id);
+        } else {
+          seen.add(id);
+          saved.push(id);
+        }
+      }
+    }
+  }
+  for (const id of DEFAULT_ACTIVE_SECTIONS) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      active.push(id);
+    }
+  }
+  return { activeSections: active, savedSections: saved };
+}
 
 export function countWords(text?: string): number {
   return ((text || '').match(/\S*[\p{L}\p{N}]\S*/gu) || []).length;
@@ -258,6 +311,12 @@ export function normalizeNantoData(raw: unknown): NantoData {
             columns: Array.isArray(obj.timelineMeta.columns)
               ? obj.timelineMeta.columns
               : undefined,
+            customFields: Array.isArray(obj.timelineMeta.customFields)
+              ? obj.timelineMeta.customFields
+              : undefined,
+            history: Array.isArray(obj.timelineMeta.history)
+              ? obj.timelineMeta.history
+              : undefined,
             hideTip: Boolean(obj.timelineMeta.hideTip),
           }
         : undefined,
@@ -291,6 +350,37 @@ export function normalizeNantoData(raw: unknown): NantoData {
             routes: Array.isArray(m.routes) ? m.routes : [],
           }))
       : undefined,
+    writingStorycards: Array.isArray(obj.writingStorycards)
+      ? obj.writingStorycards
+          .filter((c): c is WritingStorycard => Boolean(c && typeof c === 'object'))
+          .map((c, idx) => ({
+            id: typeof c.id === 'string' && c.id ? c.id : `wcard_${idx + 1}`,
+            work: typeof c.work === 'string' ? c.work : '',
+            title: typeof c.title === 'string' ? c.title : 'Sin título',
+            linkKind: VALID_LINK_KINDS.has(c.linkKind) ? c.linkKind : 'idea',
+            linkTarget:
+              typeof c.linkTarget === 'string' && c.linkTarget
+                ? c.linkTarget
+                : undefined,
+            couldHappen: typeof c.couldHappen === 'string' ? c.couldHappen : '',
+            cannotHappen: typeof c.cannotHappen === 'string' ? c.cannotHappen : '',
+            notes: typeof c.notes === 'string' && c.notes ? c.notes : undefined,
+            tags: Array.isArray(c.tags)
+              ? c.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 12)
+              : undefined,
+            pinned: Boolean(c.pinned),
+            color: typeof c.color === 'string' && c.color ? c.color : undefined,
+            createdAt:
+              typeof c.createdAt === 'string' && c.createdAt
+                ? c.createdAt
+                : new Date().toISOString(),
+            updatedAt:
+              typeof c.updatedAt === 'string' && c.updatedAt
+                ? c.updatedAt
+                : new Date().toISOString(),
+          }))
+      : [],
+    toolPrefs: obj.toolPrefs ? normalizeToolPrefs(obj.toolPrefs) : undefined,
     x: {
       personajes: Array.isArray(rawX.personajes)
         ? rawX.personajes.map(normalizeCharacter)

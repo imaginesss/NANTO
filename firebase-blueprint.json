@@ -50,6 +50,18 @@
           "type": "array",
           "description": "Conexiones personalizadas de la línea de tiempo (máx. 150)."
         },
+        "timelineCustomFields": {
+          "type": "array",
+          "description": "Campos personalizados de eventos de línea de tiempo (máx. 30)."
+        },
+        "timelineHistory": {
+          "type": "array",
+          "description": "Respaldos/instantáneas recientes de la línea de tiempo (máx. 12)."
+        },
+        "toolPrefs": {
+          "type": "object",
+          "description": "Preferencias de herramientas activas vs. guardadas en navegación."
+        },
         "semanticEdges": {
           "type": "array",
           "description": "Enlaces semánticos entre nodos de universos (máx. 200)."
@@ -401,6 +413,123 @@
         }
       },
       "required": ["ownerId", "order", "title", "createdAt", "updatedAt"]
+    },
+    "WritingCardDoc": {
+      "title": "WritingCardDoc",
+      "description": "Storycard contextual mientras escribes con qué podría pasar y qué no puede pasar, vinculada a una obra y elemento.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "order": {
+          "type": "number"
+        },
+        "work": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "linkKind": {
+          "type": "string",
+          "enum": ["historia", "personaje", "lugar", "escena", "trama", "dialogo", "idea", "investigar"]
+        },
+        "linkTarget": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "couldHappen": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "cannotHappen": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "tags": {
+          "type": "array"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "order", "work", "title", "linkKind", "couldHappen", "cannotHappen", "createdAt", "updatedAt"]
+    },
+    "SuggestionDoc": {
+      "title": "SuggestionDoc",
+      "description": "Sugerencia enviada al buzón privado (creación pública validada; lectura/actualización/borrado exclusivos para cuentas dueñas).",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "authorEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["mejora", "funcion", "error", "diseno", "otro"]
+        },
+        "pageContext": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["nueva", "en_revision", "planeada", "completada", "descartada"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["message", "category", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -431,6 +560,14 @@
     "/users/{userId}/storycards/{cardId}": {
       "schema": { "$ref": "#/entities/StorycardDoc" },
       "description": "Storycards e hitos de la línea de tiempo y columnas."
+    },
+    "/users/{userId}/writingCards/{cardId}": {
+      "schema": { "$ref": "#/entities/WritingCardDoc" },
+      "description": "Storycards contextuales mientras escribes (qué podría pasar / qué no puede pasar)."
+    },
+    "/suggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/SuggestionDoc" },
+      "description": "Buzón privado de sugerencias: create validado; read/update/delete solo dueños."
     }
   }
 }

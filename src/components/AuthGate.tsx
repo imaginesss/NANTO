@@ -185,30 +185,23 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     disabled={authBusy || !isOnline}
     className="w-full rounded-lg bg-white/15 py-2 text-sm font-medium text-white disabled:opacity-50"
     {isRegister ? 'Crear cuenta con correo' : 'Entrar con correo'}
- <button
+  <button
   type="button"
   onClick={() => onResetPassword(email)}
   className="w-full text-center text-xs text-white/60 underline"
->
+  >
   ¿Entraste con Google antes o olvidaste tu clave? Crear/restablecer contraseña
 </button>
-  <input
-    type="email"
-    required
-    value={email}
-    onChange={(e) => setEmail(e.target.value)}
-    placeholder="Correo electrónico"
-    className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none"
-  />
-  <input
-    type="password"
-    required
-    minLength={6}
-    value={password}
-    onChange={(e) => setPassword(e.target.value)}
-    placeholder="Contraseña (mín. 6 caracteres)"
-    className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none"
-  />
+      <button
+        type="button"
+        onClick={() => setIsRegister((prev) => !prev)}
+        className="w-full text-center text-xs text-white/70 underline"
+      >
+        {isRegister
+          ? '¿Ya tienes cuenta? Inicia sesión'
+          : '¿No tienes cuenta? Regístrate con correo'}
+      </button>
+
 </form>
             <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
               {localWorksCount > 0

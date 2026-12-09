@@ -237,6 +237,8 @@ export default function App() {
               onSignIn={() => void cloudAuth.signInWithGoogle()}
       onEmailSignIn={(email, password, isRegister) =>
         void cloudAuth.signInWithEmail(email, password, isRegister)
+        onResetPassword={(email) => void cloudAuth.resetPassword(email)}
+  onSignIn={() => void cloudAuth.signInWithGoogle()}
       }
     />
     );

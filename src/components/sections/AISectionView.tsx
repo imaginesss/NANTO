@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { GoogleGenAI } from '@google/genai';
 import {
   Check,
   Copy,
@@ -16,22 +17,10 @@ import {
 } from '../../types/nanto';
 import { ReviewReadOnlyView } from './EditorSubViews';
 
-type ProviderId = 'gemini' | 'openai' | 'deepseek';
-
-interface ProviderInfo {
-  id: ProviderId;
-  name: string;
-  vendor: string;
-  model: string;
-  role: string;
-  available: boolean;
-}
-
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
-  provider?: string;
   model?: string;
 }
 
@@ -39,11 +28,12 @@ interface CouncilSeatResult {
   id: string;
   title: string;
   focus: string;
-  provider: ProviderId;
   model: string;
   content: string;
   error: string | null;
 }
+
+const GEMINI_MODEL = 'gemini-3.8-flash';
 
 const SPECIALTIES = [
   { id: 'libre', label: 'Consulta libre' },
@@ -61,38 +51,64 @@ const QUICK_PROMPTS = [
   'Sugiéreme 4 ideas de giro narrativo sin clichés para continuar la escena.',
 ] as const;
 
-const FALLBACK_PROVIDERS: ProviderInfo[] = [
+const COUNCIL_SEATS_CONFIG = [
   {
-    id: 'gemini',
-    name: 'Gemini',
-    vendor: 'Google',
-    model: 'gemini-4-hydrogen',
-    role: 'Construcción de mundos, estilo, revisión extensa y coherencia',
-    available: true,
+    id: 'estructura',
+    title: 'Estructura y ritmo',
+    focus: 'Ritmo narrativo, escenas, ganchos y progresión de la trama',
+    instruction:
+      'Eres un editor de ficción enfocado en estructura, ritmo y tensión narrativa. Sé concreto, claro y constructivo en español.',
   },
   {
-    id: 'openai',
-    name: 'GPT',
-    vendor: 'OpenAI',
-    model: 'gpt-4o-mini',
-    role: 'Estructura, escaletas y resúmenes de capítulos',
-    available: false,
+    id: 'estilo',
+    title: 'Estilo y prosa',
+    focus: 'Claridad, imágenes, tono y naturalidad de los diálogos',
+    instruction:
+      'Eres un editor de estilo literario. Analiza la prosa, el tono y los diálogos, y da sugerencias prácticas en español.',
   },
   {
-    id: 'deepseek',
-    name: 'DeepSeek',
-    vendor: 'DeepSeek',
-    model: 'deepseek-chat',
-    role: 'Continuidad, lógica de trama y cronologías',
-    available: false,
+    id: 'coherencia',
+    title: 'Coherencia y continuidad',
+    focus: 'Lógica interna, motivaciones de personajes y posibles cabos sueltos',
+    instruction:
+      'Eres un revisor de continuidad y coherencia narrativa. Detecta inconsistencias, dudas del lector o detalles por cuidar en español.',
   },
-];
+  {
+    id: 'sintesis',
+    title: 'Síntesis editorial',
+    focus: 'Prioridades inmediatas para el siguiente borrador',
+    instruction:
+      'Eres un director editorial. Resume los 3 puntos más accionables para mejorar este capítulo o idea en español.',
+  },
+] as const;
 
-const PROVIDER_DISPLAY: Record<ProviderId, string> = {
-  gemini: 'Gemini',
-  openai: 'GPT',
-  deepseek: 'DeepSeek',
-};
+function getGeminiClient(): GoogleGenAI {
+  const rawKey = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
+  const apiKey = rawKey?.trim();
+  if (!apiKey) {
+    throw new Error(
+      'Falta configurar VITE_GEMINI_API_KEY en tu archivo de entorno (.env).'
+    );
+  }
+  return new GoogleGenAI({ apiKey });
+}
+
+async function generateWithGemini(
+  prompt: string,
+  systemInstruction?: string
+): Promise<string> {
+  const ai = getGeminiClient();
+  const response = await ai.models.generateContent({
+    model: GEMINI_MODEL,
+    contents: prompt,
+    config: systemInstruction ? { systemInstruction } : undefined,
+  });
+  const out = response.text?.trim();
+  if (!out) {
+    throw new Error('Gemini no devolvió una respuesta de texto.');
+  }
+  return out;
+}
 
 export const AISectionView: React.FC<{
   data: NantoData;
@@ -104,49 +120,22 @@ export const AISectionView: React.FC<{
     'corrector'
   );
 
-  // Proveedores reales desde el servidor
-  const [providers, setProviders] =
-    useState<ProviderInfo[]>(FALLBACK_PROVIDERS);
-  const [selectedProvider, setSelectedProvider] =
-    useState<ProviderId>('gemini');
+  const hasApiKey = Boolean(
+    (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim()
+  );
 
-  // Selector de capítulo para Corrector y Consejo
   const [chapterIdx, setChapterIdx] = useState<number>(data.ch || 0);
 
   useEffect(() => {
     setChapterIdx(data.ch || 0);
   }, [data.cur, data.ch]);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/ai/providers')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json: { providers?: ProviderInfo[] } | null) => {
-        if (!active || !json?.providers?.length) return;
-        setProviders(json.providers);
-        const firstAvailable = json.providers.find((p) => p.available);
-        if (firstAvailable) {
-          setSelectedProvider((prev) =>
-            json.providers?.some((p) => p.id === prev && p.available)
-              ? prev
-              : firstAvailable.id
-          );
-        }
-      })
-      .catch(() => {
-        // Mantiene estado por defecto si no hay conexión
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const targetChapter: Chapter | null = useMemo(() => {
     if (!currentProject) return currentChapter;
     return currentProject.c[chapterIdx] || currentProject.c[0] || null;
   }, [currentProject, chapterIdx, currentChapter]);
 
-  // Estado: Consulta creativa (Modelos y especialidades)
+  // Estado: Consulta creativa con Gemini
   const [specialty, setSpecialty] = useState<string>('libre');
   const [includeContext, setIncludeContext] = useState<boolean>(true);
   const [promptInput, setPromptInput] = useState<string>('');
@@ -155,18 +144,15 @@ export const AISectionView: React.FC<{
   const [chatError, setChatError] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
-  // Estado: Consejo de IAs
+  // Estado: Consejo de 4 perspectivas con Gemini
   const [councilQuestion, setCouncilQuestion] = useState<string>('');
   const [councilLoading, setCouncilLoading] = useState<boolean>(false);
   const [councilError, setCouncilError] = useState<string | null>(null);
   const [councilSeats, setCouncilSeats] = useState<CouncilSeatResult[]>([]);
   const [copiedCouncil, setCopiedCouncil] = useState<boolean>(false);
 
-  const activeProviderInfo =
-    providers.find((p) => p.id === selectedProvider) || providers[0];
-
-  const buildContextPayload = () => {
-    if (!includeContext || !currentProject) return undefined;
+  const buildContextText = () => {
+    if (!includeContext || !currentProject) return '';
     const chars = data.x.personajes
       .slice(0, 12)
       .map((c) => {
@@ -178,6 +164,7 @@ export const AISectionView: React.FC<{
         return `- ${name}${role}${desc}`;
       })
       .join('\n');
+
     const worlds = data.x.universos
       .slice(0, 12)
       .map(
@@ -188,77 +175,72 @@ export const AISectionView: React.FC<{
       )
       .join('\n');
 
-    return {
-      projectTitle: currentProject.t || 'Sin título',
-      genre: [currentProject.k, currentProject.g].filter(Boolean).join(' · '),
-      synopsis: currentProject.s || '',
-      chapterTitle: targetChapter?.t || '',
-      chapterText: targetChapter?.x || '',
-      charactersSummary: chars,
-      worldsSummary: worlds,
-    };
+    const chapterSnippet = (targetChapter?.x || '').slice(0, 3500);
+
+    return [
+      `Obra: ${currentProject.t || 'Sin título'}`,
+      `Tipo/Género: ${[currentProject.k, currentProject.g].filter(Boolean).join(' · ') || 'No especificado'}`,
+      currentProject.s ? `Sinopsis: ${currentProject.s}` : '',
+      targetChapter?.t ? `Capítulo: ${targetChapter.t}` : '',
+      chars ? `Personajes:\n${chars}` : '',
+      worlds ? `Universos/Lugares:\n${worlds}` : '',
+      chapterSnippet ? `Extracto del capítulo:\n${chapterSnippet}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
   };
 
   const handleSendPrompt = async (customText?: string) => {
     const queryText = (customText ?? promptInput).trim();
     if (!queryText || sending) return;
-    if (!activeProviderInfo?.available) {
-      setChatError(
-        `${activeProviderInfo?.name || 'Este proveedor'} no tiene clave configurada en el servidor. Selecciona Gemini.`
-      );
-      return;
-    }
 
     const userMsg: ChatMessage = {
       id: `u_${Date.now()}`,
       role: 'user',
       content: queryText,
     };
-    const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
+
+    const historySlice = messages.slice(-6);
+    setMessages((prev) => [...prev, userMsg]);
     if (!customText) setPromptInput('');
     setSending(true);
     setChatError(null);
 
     try {
-      const resp = await fetch('/api/ai/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: selectedProvider,
-          specialty,
-          prompt: queryText,
-          context: buildContextPayload(),
-          history: messages.slice(-8).map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
-        }),
-      });
-      const json = (await resp.json()) as {
-        text?: string;
-        model?: string;
-        provider?: ProviderId;
-        error?: string;
-      };
-      if (!resp.ok || !json.text) {
-        throw new Error(json.error || 'No se recibió respuesta de la IA.');
-      }
+      const specialtyLabel =
+        SPECIALTIES.find((s) => s.id === specialty)?.label || 'Consulta libre';
+      const contextBlock = buildContextText();
+      const historyBlock = historySlice
+        .map(
+          (m) => `${m.role === 'user' ? 'Autor' : 'Gemini'}: ${m.content}`
+        )
+        .join('\n\n');
+
+      const fullPrompt = [
+        contextBlock ? `CONTEXTO DE LA OBRA:\n${contextBlock}` : '',
+        historyBlock ? `CONVERSACIÓN PREVIA:\n${historyBlock}` : '',
+        `CONSULTA (${specialtyLabel}):\n${queryText}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n---\n\n');
+
+      const reply = await generateWithGemini(
+        fullPrompt,
+        `Eres el asistente editorial de NANTO especializado en "${specialtyLabel}". Responde en español de forma clara, útil y directa.`
+      );
+
       setMessages((prev) => [
         ...prev,
         {
           id: `a_${Date.now()}`,
           role: 'assistant',
-          content: json.text as string,
-          provider: json.provider
-            ? PROVIDER_DISPLAY[json.provider]
-            : activeProviderInfo.name,
-          model: json.model || activeProviderInfo.model,
+          content: reply,
+          model: GEMINI_MODEL,
         },
       ]);
     } catch (err) {
       setChatError(
-        err instanceof Error ? err.message : 'Error al consultar la IA.'
+        err instanceof Error ? err.message : 'Error al consultar Gemini.'
       );
     } finally {
       setSending(false);
@@ -275,37 +257,56 @@ export const AISectionView: React.FC<{
       );
       return;
     }
+
     setCouncilLoading(true);
     setCouncilError(null);
+
+    const baseMaterial = [
+      currentProject?.t ? `Obra: ${currentProject.t}` : '',
+      targetChapter?.t ? `Capítulo: ${targetChapter.t}` : '',
+      q ? `Pregunta del autor: ${q}` : '',
+      text ? `Texto del capítulo:\n${text.slice(0, 4000)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
     try {
-      const resp = await fetch('/api/ai/council', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectTitle: currentProject?.t || '',
-          genre: [currentProject?.k, currentProject?.g]
-            .filter(Boolean)
-            .join(' · '),
-          chapterTitle: targetChapter?.t || '',
-          chapterText: text,
-          question: q,
-        }),
-      });
-      const json = (await resp.json()) as {
-        seats?: CouncilSeatResult[];
-        error?: string;
-      };
-      if (!resp.ok || !Array.isArray(json.seats)) {
-        throw new Error(
-          json.error || 'No se pudo completar el Consejo de IAs.'
-        );
-      }
-      setCouncilSeats(json.seats);
+      const results = await Promise.all(
+        COUNCIL_SEATS_CONFIG.map(async (seat): Promise<CouncilSeatResult> => {
+          try {
+            const content = await generateWithGemini(
+              `Analiza desde el enfoque "${seat.title}" (${seat.focus}):\n\n${baseMaterial}`,
+              seat.instruction
+            );
+            return {
+              id: seat.id,
+              title: seat.title,
+              focus: seat.focus,
+              model: GEMINI_MODEL,
+              content,
+              error: null,
+            };
+          } catch (err) {
+            return {
+              id: seat.id,
+              title: seat.title,
+              focus: seat.focus,
+              model: GEMINI_MODEL,
+              content: '',
+              error:
+                err instanceof Error
+                  ? err.message
+                  : 'No se pudo generar esta perspectiva.',
+            };
+          }
+        })
+      );
+      setCouncilSeats(results);
     } catch (err) {
       setCouncilError(
         err instanceof Error
           ? err.message
-          : 'Error al convocar al Consejo de IAs.'
+          : 'Error al convocar al Consejo de Gemini.'
       );
     } finally {
       setCouncilLoading(false);
@@ -316,7 +317,7 @@ export const AISectionView: React.FC<{
     const out = councilSeats
       .map(
         (s) =>
-          `## ${s.title} (${PROVIDER_DISPLAY[s.provider]} · ${s.model || 'N/A'})\n${
+          `## ${s.title} (Gemini · ${s.model})\n${
             s.error ? `Error: ${s.error}` : s.content
           }`
       )
@@ -334,8 +335,8 @@ export const AISectionView: React.FC<{
             Centro de IA
           </h1>
           <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
-            Asistencia editorial en servidor con Gemini activo por defecto y
-            corrector de solo lectura que nunca altera tu manuscrito.
+            Potenciado exclusivamente por Gemini ({GEMINI_MODEL}) y corrector
+            de solo lectura que nunca altera tu manuscrito.
           </p>
         </div>
 
@@ -368,8 +369,8 @@ export const AISectionView: React.FC<{
         {(
           [
             ['corrector', 'Corrector inteligente'],
-            ['catalogo', 'Modelos y especialidades'],
-            ['consejo', 'Consejo de IAs'],
+            ['catalogo', 'Consulta Gemini'],
+            ['consejo', 'Consejo editorial'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -380,7 +381,7 @@ export const AISectionView: React.FC<{
             onClick={() => setSubTab(id)}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
               subTab === id
-                ? 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest text-light-primary dark:text-dark-primary'
+                ? 'bg-accent-gold text-light-on-primary-container'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
             }`}
           >
@@ -391,7 +392,7 @@ export const AISectionView: React.FC<{
 
       {/* 1. CORRECTOR INTELIGENTE (SOLO LECTURA) */}
       {subTab === 'corrector' && (
-        <div className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 sm:p-6">
+        <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 sm:p-6">
           {currentProject && targetChapter ? (
             <ReviewReadOnlyView
               chapterTitle={`${currentProject.t || 'Sin título'} · ${
@@ -417,59 +418,40 @@ export const AISectionView: React.FC<{
         </div>
       )}
 
-      {/* 2. MODELOS Y ESPECIALIDADES (CONSULTA CREATIVA REAL) */}
+      {/* 2. CONSULTA CREATIVA CON GEMINI */}
       {subTab === 'catalogo' && (
-        <div className="flex flex-col gap-5">
-          {/* Tarjetas con disponibilidad real del servidor */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {providers.map((p) => {
-              const isSelected = selectedProvider === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={!p.available}
-                  onClick={() => setSelectedProvider(p.id)}
-                  className={`rounded-xl border p-4 text-left flex flex-col gap-1.5 transition-colors ${
-                    isSelected
-                      ? 'border-accent-gold bg-accent-gold/10'
-                      : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low hover:border-accent-gold/60'
-                  } ${!p.available ? 'opacity-55 cursor-not-allowed' : ''}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-title text-base font-semibold">
-                      {p.name}
-                    </span>
-                    <span
-                      className={`text-[11px] font-medium ${
-                        p.available
-                          ? 'text-light-primary dark:text-dark-primary'
-                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                      }`}
-                    >
-                      {p.available ? 'Activo' : 'Sin clave en servidor'}
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                    {p.vendor} · {p.model}
-                  </span>
-                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed pt-0.5">
-                    {p.role}
-                  </p>
-                </button>
-              );
-            })}
+        <div className="flex flex-col gap-4">
+          <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-9 h-9 rounded-xl bg-accent-gold text-light-on-primary-container inline-flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold">Gemini activo</p>
+                <p className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Google · {GEMINI_MODEL}
+                </p>
+              </div>
+            </div>
+            <span
+              className={`text-xs font-medium px-3 py-1 rounded-full ${
+                hasApiKey
+                  ? 'bg-accent-gold/15 text-light-on-surface dark:text-dark-on-surface'
+                  : 'bg-red-500/15 text-red-600 dark:text-red-400'
+              }`}
+            >
+              {hasApiKey ? 'Clave lista' : 'Falta VITE_GEMINI_API_KEY'}
+            </span>
           </div>
 
-          {/* Área de conversación editorial */}
-          <section className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 sm:p-5 flex flex-col gap-4">
+          <section className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 sm:p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="Especialidad editorial"
                   value={specialty}
                   onChange={(e) => setSpecialty(e.target.value)}
-                  className="rounded-lg bg-light-background dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1.5 text-xs font-medium"
+                  className="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1.5 text-xs font-medium"
                 >
                   {SPECIALTIES.map((sp) => (
                     <option key={sp.id} value={sp.id}>
@@ -509,11 +491,10 @@ export const AISectionView: React.FC<{
               )}
             </div>
 
-            {/* Sugerencias rápidas cuando no hay mensajes */}
             {messages.length === 0 ? (
-              <div className="flex flex-col gap-2 py-2">
+              <div className="flex flex-col gap-2 py-1">
                 <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Prueba una consulta rápida con {activeProviderInfo.name}:
+                  Prueba una consulta rápida con Gemini:
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {QUICK_PROMPTS.map((qp) => (
@@ -522,7 +503,7 @@ export const AISectionView: React.FC<{
                       type="button"
                       disabled={sending}
                       onClick={() => void handleSendPrompt(qp)}
-                      className="p-3 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-black/40 text-left text-xs hover:border-accent-gold transition-colors"
+                      className="p-3 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-left text-xs hover:border-accent-gold transition-colors"
                     >
                       {qp}
                     </button>
@@ -537,14 +518,12 @@ export const AISectionView: React.FC<{
                     className={`rounded-xl p-3.5 text-sm leading-relaxed whitespace-pre-wrap ${
                       m.role === 'user'
                         ? 'bg-accent-gold/15 border border-accent-gold/40 self-end max-w-[85%]'
-                        : 'bg-light-background dark:bg-black/50 border border-light-outline-variant dark:border-dark-outline-variant self-start max-w-full w-full'
+                        : 'bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant self-start w-full'
                     }`}
                   >
                     {m.role === 'assistant' && (
                       <div className="flex items-center justify-between gap-2 mb-1.5 text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        <span>
-                          {m.provider} · {m.model}
-                        </span>
+                        <span>Gemini · {m.model || GEMINI_MODEL}</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -574,7 +553,7 @@ export const AISectionView: React.FC<{
                 {sending && (
                   <div className="inline-flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant px-1">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-accent-gold" />
-                    Consultando a {activeProviderInfo.name}…
+                    Consultando a Gemini…
                   </div>
                 )}
               </div>
@@ -607,8 +586,8 @@ export const AISectionView: React.FC<{
                     void handleSendPrompt();
                   }
                 }}
-                placeholder={`Pregúntale a ${activeProviderInfo.name} sobre tu escena, personajes o mundo…`}
-                className="flex-1 rounded-xl bg-light-background dark:bg-black border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold resize-none"
+                placeholder="Pregúntale a Gemini sobre tu escena, personajes o mundo…"
+                className="flex-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold resize-none"
               />
               <button
                 type="submit"
@@ -627,20 +606,19 @@ export const AISectionView: React.FC<{
         </div>
       )}
 
-      {/* 3. CONSEJO DE IAS (4 PERSPECTIVAS EN PARALELO) */}
+      {/* 3. CONSEJO EDITORIAL CON GEMINI (4 PERSPECTIVAS EN PARALELO) */}
       {subTab === 'consejo' && (
         <div className="flex flex-col gap-4">
-          <section className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-3">
+          <section className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-headline text-2xl font-medium flex items-center gap-2">
                   <Users className="w-5 h-5 text-accent-gold shrink-0" />
-                  Consejo de IAs en paralelo
+                  Consejo editorial con Gemini
                 </h2>
                 <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                  Evalúa tu capítulo simultáneamente desde 4 mesas editoriales:
-                  Estructura (GPT), Estilo (Gemini), Coherencia (DeepSeek) y
-                  Síntesis editorial (Gemini).
+                  Analiza tu capítulo desde 4 perspectivas con Gemini: Estructura,
+                  Estilo, Coherencia y Síntesis editorial.
                 </p>
               </div>
               {councilSeats.length > 0 && (
@@ -675,7 +653,7 @@ export const AISectionView: React.FC<{
                     ? 'Duda opcional (ej. ¿El giro final se siente creíble?)'
                     : 'Escribe una premisa o duda para el Consejo (o abre un capítulo con texto)…'
                 }
-                className="flex-1 rounded-xl bg-light-background dark:bg-black border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+                className="flex-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
               />
               <button
                 type="button"
@@ -722,7 +700,7 @@ export const AISectionView: React.FC<{
               {councilSeats.map((seat) => (
                 <article
                   key={seat.id}
-                  className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-2.5"
+                  className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-2.5"
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-2">
                     <div>
@@ -734,7 +712,7 @@ export const AISectionView: React.FC<{
                       </p>
                     </div>
                     <span className="text-[11px] font-mono text-light-primary dark:text-dark-primary shrink-0">
-                      {PROVIDER_DISPLAY[seat.provider]}
+                      Gemini
                     </span>
                   </div>
                   {seat.error ? (

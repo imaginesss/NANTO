@@ -11,6 +11,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Columns2,
   Copy,
   CopyPlus,
   Crosshair,
@@ -43,6 +44,7 @@ import {
 import { ChapterBlock, TextAlign } from '../../types/nanto';
 
 export type ExtraToolbarPanel = 'none' | 'who' | 'find' | 'symbols';
+export type ToolbarDockMode = 'auto' | 'bottom' | 'right' | 'left';
 
 interface EditorToolbarProps {
   anchorRef?: React.RefObject<HTMLDivElement | null>;
@@ -137,6 +139,7 @@ const DEFAULT_ACTIVE: string[] = [
 
 /** Clave donde se recuerda la elección en este dispositivo */
 const STORAGE_KEY = 'nanto.toolbar.active.v1';
+const DOCK_STORAGE_KEY = 'nanto.toolbar.dock.v1';
 
 const loadActiveIds = (): string[] => {
   try {
@@ -147,6 +150,18 @@ const loadActiveIds = (): string[] => {
     return parsed.filter((x): x is string => typeof x === 'string');
   } catch {
     return DEFAULT_ACTIVE;
+  }
+};
+
+const loadDockMode = (): ToolbarDockMode => {
+  try {
+    const raw = localStorage.getItem(DOCK_STORAGE_KEY);
+    if (raw === 'auto' || raw === 'bottom' || raw === 'right' || raw === 'left') {
+      return raw;
+    }
+    return 'auto';
+  } catch {
+    return 'auto';
   }
 };
 
@@ -168,10 +183,14 @@ interface ToolDef {
   custom?: React.ReactNode;
 }
 
-const Divider = () => (
+const Divider = ({ vertical = false }: { vertical?: boolean }) => (
   <span
     aria-hidden="true"
-    className="w-px h-5 bg-light-outline-variant/80 dark:bg-dark-outline-variant/80 mx-0.5 shrink-0 self-center"
+    className={
+      vertical
+        ? 'h-px w-5 bg-light-outline-variant/80 dark:bg-dark-outline-variant/80 my-0.5 shrink-0 self-center'
+        : 'w-px h-5 bg-light-outline-variant/80 dark:bg-dark-outline-variant/80 mx-0.5 shrink-0 self-center'
+    }
   />
 );
 
@@ -228,14 +247,27 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const dragStateRef = useRef<{
     active: boolean;
     startX: number;
+    startY: number;
     startScrollLeft: number;
+    startScrollTop: number;
     moved: boolean;
-  }>({ active: false, startX: 0, startScrollLeft: 0, moved: false });
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    startScrollLeft: 0,
+    startScrollTop: 0,
+    moved: false,
+  });
 
   const [expanded, setExpanded] = useState(false);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
   const [copiedFlash, setCopiedFlash] = useState(false);
+  const [dockMode, setDockMode] = useState<ToolbarDockMode>(loadDockMode);
+  const [isLandscape, setIsLandscape] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth > window.innerHeight : false
+  );
   const [desktopBounds, setDesktopBounds] = useState<{
     left: number;
     width: number;
@@ -245,6 +277,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const [activeIds, setActiveIds] = useState<string[]>(loadActiveIds);
   const [manageOpen, setManageOpen] = useState(false);
 
+  const effectiveSide: 'bottom' | 'left' | 'right' =
+    dockMode === 'auto' ? (isLandscape ? 'right' : 'bottom') : dockMode;
+  const isSideDock = effectiveSide === 'left' || effectiveSide === 'right';
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(activeIds));
@@ -252,6 +288,46 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       /* si el navegador no deja guardar, la barra sigue funcionando */
     }
   }, [activeIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DOCK_STORAGE_KEY, dockMode);
+    } catch {
+      /* ignora error de almacenamiento */
+    }
+  }, [dockMode]);
+
+  useEffect(() => {
+    const handleOrientation = () => {
+      if (typeof window === 'undefined') return;
+      setIsLandscape(window.innerWidth > window.innerHeight);
+    };
+    handleOrientation();
+    window.addEventListener('resize', handleOrientation);
+    window.addEventListener('orientationchange', handleOrientation);
+    return () => {
+      window.removeEventListener('resize', handleOrientation);
+      window.removeEventListener('orientationchange', handleOrientation);
+    };
+  }, []);
+
+  const cycleDockMode = () => {
+    setDockMode((prev) => {
+      if (prev === 'auto') return 'right';
+      if (prev === 'right') return 'left';
+      if (prev === 'left') return 'bottom';
+      return 'auto';
+    });
+  };
+
+  const dockButtonTitle =
+    dockMode === 'auto'
+      ? `Posición automática (${isLandscape ? 'lateral en horizontal' : 'inferior en vertical'}) · Toca para fijar a la derecha`
+      : dockMode === 'right'
+        ? 'Barra fijada a la derecha · Toca para mover a la izquierda'
+        : dockMode === 'left'
+          ? 'Barra fijada a la izquierda · Toca para mover abajo'
+          : 'Barra fijada abajo · Toca para modo automático';
 
   const updateDesktopBounds = useCallback(() => {
     if (typeof window === 'undefined' || window.innerWidth < 1024) {
@@ -292,13 +368,18 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const updateScrollArrows = useCallback(() => {
     const el = scrollRef.current;
     if (!el || expanded) {
-      setCanScrollLeft(false);
-      setCanScrollRight(false);
+      setCanScrollPrev(false);
+      setCanScrollNext(false);
       return;
     }
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, [expanded]);
+    if (isSideDock) {
+      setCanScrollPrev(el.scrollTop > 4);
+      setCanScrollNext(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+    } else {
+      setCanScrollPrev(el.scrollLeft > 4);
+      setCanScrollNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    }
+  }, [expanded, isSideDock]);
 
   useEffect(() => {
     updateScrollArrows();
@@ -313,22 +394,32 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     };
   }, [updateScrollArrows]);
 
-  // Al cambiar las herramientas activas, recalcula las flechas de desplazamiento
+  // Al cambiar las herramientas activas o el modo lateral/inferior, recalcula las flechas
   useEffect(() => {
     updateScrollArrows();
-  }, [activeIds, updateScrollArrows]);
+  }, [activeIds, isSideDock, updateScrollArrows]);
 
   const scrollByAmount = (delta: number) => {
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollBy({ left: delta, behavior: 'smooth' });
+    if (isSideDock) {
+      el.scrollBy({ top: delta, behavior: 'smooth' });
+    } else {
+      el.scrollBy({ left: delta, behavior: 'smooth' });
+    }
   };
 
-  // Permite desplazar la barra horizontalmente con la rueda del ratón en computadora
+  // Permite desplazar la barra con la rueda del ratón en computadora
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (expanded) return;
     const el = scrollRef.current;
     if (!el) return;
+    if (isSideDock) {
+      if (el.scrollHeight <= el.clientHeight) return;
+      el.scrollTop += e.deltaY;
+      updateScrollArrows();
+      return;
+    }
     if (el.scrollWidth <= el.clientWidth) return;
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
       e.preventDefault();
@@ -337,7 +428,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     }
   };
 
-  // Permite arrastrar horizontalmente con el ratón en escritorio sin robar clics
+  // Permite arrastrar con el ratón sin robar clics
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (expanded || e.button !== 0) return;
     const el = scrollRef.current;
@@ -345,7 +436,9 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     dragStateRef.current = {
       active: true,
       startX: e.clientX,
+      startY: e.clientY,
       startScrollLeft: el.scrollLeft,
+      startScrollTop: el.scrollTop,
       moved: false,
     };
   };
@@ -354,11 +447,16 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     const st = dragStateRef.current;
     if (!st.active || expanded) return;
     const dx = e.clientX - st.startX;
-    if (Math.abs(dx) > 6) {
+    const dy = e.clientY - st.startY;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
       st.moved = true;
     }
     if (st.moved && scrollRef.current) {
-      scrollRef.current.scrollLeft = st.startScrollLeft - dx;
+      if (isSideDock) {
+        scrollRef.current.scrollTop = st.startScrollTop - dy;
+      } else {
+        scrollRef.current.scrollLeft = st.startScrollLeft - dx;
+      }
       updateScrollArrows();
     }
   };
@@ -426,35 +524,39 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const ic = 'w-3.5 h-3.5';
 
   const fontSizeWidget = (
-    <div className="inline-flex items-center rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 h-8 px-0.5 shrink-0">
+    <div
+      className={`inline-flex items-center rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-0.5 shrink-0 ${
+        isSideDock ? 'flex-col w-8 py-0.5' : 'h-8 px-0.5'
+      }`}
+    >
       <button
         type="button"
-        title="Reducir tamaño de letra"
-        aria-label="Reducir letra"
-        disabled={fontSize <= 14}
+        title={isSideDock ? 'Aumentar tamaño de letra' : 'Reducir tamaño de letra'}
+        aria-label={isSideDock ? 'Aumentar letra' : 'Reducir letra'}
+        disabled={isSideDock ? fontSize >= 32 : fontSize <= 14}
         onPointerDown={keepFocus}
-        onClick={() => onChangeFontSize(-2)}
+        onClick={() => onChangeFontSize(isSideDock ? 2 : -2)}
         className="w-6 h-6 inline-flex items-center justify-center rounded text-xs font-mono hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-35"
       >
-        −
+        {isSideDock ? '+' : '−'}
       </button>
       <span
         title="Tamaño actual"
-        className="px-1 text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center gap-0.5"
+        className="px-1 py-0.5 text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center justify-center gap-0.5"
       >
-        <Type className="w-3 h-3" />
+        {!isSideDock && <Type className="w-3 h-3" />}
         {fontSize}
       </span>
       <button
         type="button"
-        title="Aumentar tamaño de letra"
-        aria-label="Aumentar letra"
-        disabled={fontSize >= 32}
+        title={isSideDock ? 'Reducir tamaño de letra' : 'Aumentar tamaño de letra'}
+        aria-label={isSideDock ? 'Reducir letra' : 'Aumentar letra'}
+        disabled={isSideDock ? fontSize <= 14 : fontSize >= 32}
         onPointerDown={keepFocus}
-        onClick={() => onChangeFontSize(2)}
+        onClick={() => onChangeFontSize(isSideDock ? -2 : 2)}
         className="w-6 h-6 inline-flex items-center justify-center rounded text-xs font-mono hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-35"
       >
-        +
+        {isSideDock ? '−' : '+'}
       </button>
     </div>
   );
@@ -465,11 +567,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     { id: 'redo', group: 'historial', label: 'Rehacer', title: 'Rehacer (Ctrl+Shift+Z)', icon: <Redo2 className={ic} />, onClick: onRedo, disabled: !canRedo },
 
     // Bloques narrativos
-    { id: 'dialogue', group: 'narrativa', label: 'Diálogo de personaje', title: 'Insertar diálogo de personaje', icon: <UserPlus className={ic} />, text: 'Diálogo', onClick: () => togglePanel('who'), active: extraPanel === 'who' },
-    { id: 'narrator', group: 'narrativa', label: 'Raya de narrador', title: 'Insertar línea con raya de narrador (—)', icon: <Minus className={ic} />, text: 'Raya', onClick: onInsertNarrator },
-    { id: 'paragraph', group: 'narrativa', label: 'Párrafo nuevo', title: 'Añadir nuevo párrafo', icon: <Pilcrow className={ic} />, text: 'Párrafo', onClick: onInsertParagraph },
-    { id: 'pin', group: 'narrativa', label: 'Nota adhesiva (post-it)', title: 'Agregar nota adhesiva (post-it)', icon: <StickyNote className={ic} />, text: 'Post-it', onClick: onAddPin },
-    { id: 'image', group: 'narrativa', label: 'Imagen', title: 'Insertar imagen en el capítulo', icon: <ImagePlus className={ic} />, text: 'Imagen', textClass: 'hidden sm:inline', onClick: onInsertImage },
+    { id: 'dialogue', group: 'narrativa', label: 'Diálogo de personaje', title: 'Insertar diálogo de personaje', icon: <UserPlus className={ic} />, text: isSideDock ? undefined : 'Diálogo', onClick: () => togglePanel('who'), active: extraPanel === 'who' },
+    { id: 'narrator', group: 'narrativa', label: 'Raya de narrador', title: 'Insertar línea con raya de narrador (—)', icon: <Minus className={ic} />, text: isSideDock ? undefined : 'Raya', onClick: onInsertNarrator },
+    { id: 'paragraph', group: 'narrativa', label: 'Párrafo nuevo', title: 'Añadir nuevo párrafo', icon: <Pilcrow className={ic} />, text: isSideDock ? undefined : 'Párrafo', onClick: onInsertParagraph },
+    { id: 'pin', group: 'narrativa', label: 'Nota adhesiva (post-it)', title: 'Agregar nota adhesiva (post-it)', icon: <StickyNote className={ic} />, text: isSideDock ? undefined : 'Post-it', onClick: onAddPin },
+    { id: 'image', group: 'narrativa', label: 'Imagen', title: 'Insertar imagen en el capítulo', icon: <ImagePlus className={ic} />, text: isSideDock ? undefined : 'Imagen', textClass: 'hidden sm:inline', onClick: onInsertImage },
 
     // Formato de texto
     { id: 'bold', group: 'formato', label: 'Negrita', title: 'Negrita (Ctrl+B)', icon: <Bold className={ic} />, onClick: () => onWrapSelection('**', '**') },
@@ -480,7 +582,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     { id: 'quote', group: 'formato', label: 'Cita o epígrafe', title: 'Cita o epígrafe (>)', icon: <Quote className={ic} />, onClick: onToggleBlockquote, active: isQuote },
     { id: 'list', group: 'formato', label: 'Lista con viñetas', title: 'Lista con viñetas', icon: <List className={ic} />, onClick: () => onWrapSelection('\n• ') },
     { id: 'separator', group: 'formato', label: 'Separador de escena', title: 'Separador de escena (◇)', icon: <span className="font-headline text-sm leading-none">◇</span>, onClick: onInsertSeparator },
-    { id: 'symbols', group: 'formato', label: 'Símbolos literarios', title: 'Símbolos literarios («» “” — … ¿? ¡!)', icon: <MessageSquareQuote className={ic} />, text: '«»', onClick: () => togglePanel('symbols'), active: extraPanel === 'symbols' },
+    { id: 'symbols', group: 'formato', label: 'Símbolos literarios', title: 'Símbolos literarios («» “” — … ¿? ¡!)', icon: <MessageSquareQuote className={ic} />, text: isSideDock ? undefined : '«»', onClick: () => togglePanel('symbols'), active: extraPanel === 'symbols' },
 
     // Alineación y sangría
     { id: 'alignLeft', group: 'alinear', label: 'Alinear a la izquierda', title: 'Alinear a la izquierda', icon: <AlignLeft className={ic} />, onClick: () => onSetAlign('left'), active: currentAlign === 'left' },
@@ -491,7 +593,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
 
     // Tamaño de letra y enfoque
     { id: 'fontsize', group: 'vista', label: 'Tamaño de letra', title: 'Tamaño de letra', icon: <Type className={ic} />, custom: fontSizeWidget },
-    { id: 'focus', group: 'vista', label: 'Modo enfoque', title: 'Modo máquina de escribir (centrar línea activa)', icon: <Crosshair className={ic} />, text: 'Enfoque', textClass: 'hidden sm:inline', onClick: onToggleCenterMode, active: centerMode },
+    { id: 'focus', group: 'vista', label: 'Modo enfoque', title: 'Modo máquina de escribir (centrar línea activa)', icon: <Crosshair className={ic} />, text: isSideDock ? undefined : 'Enfoque', textClass: 'hidden sm:inline', onClick: onToggleCenterMode, active: centerMode },
 
     // Orden y gestión del bloque activo
     { id: 'moveUp', group: 'bloque', label: 'Subir bloque', title: 'Subir bloque', icon: <ArrowUp className={ic} />, onClick: () => onMoveBlock(-1), disabled: activeBlockIdx <= 0 },
@@ -500,12 +602,12 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     { id: 'remove', group: 'bloque', label: 'Quitar bloque', title: 'Quitar etiqueta de diálogo o eliminar bloque', icon: <Trash2 className={ic} />, onClick: onRemoveBlock },
 
     // Herramientas de capítulo
-    { id: 'find', group: 'capitulo', label: 'Buscar y reemplazar', title: 'Buscar y reemplazar (Ctrl+F)', icon: <Search className={ic} />, text: 'Buscar', onClick: () => togglePanel('find'), active: extraPanel === 'find' },
-    { id: 'notes', group: 'capitulo', label: 'Notas del capítulo', title: 'Notas del capítulo', icon: <FileText className={ic} />, text: 'Notas', onClick: onOpenNotes },
-    { id: 'review', group: 'capitulo', label: 'Revisar (corrector)', title: 'Corrector narrativo (solo lectura)', icon: <Sparkles className={ic} />, text: 'Revisar', onClick: onOpenReview },
-    { id: 'read', group: 'capitulo', label: 'Modo lectura', title: 'Modo lectura enriquecida', icon: <BookOpen className={ic} />, text: 'Leer', onClick: onOpenRead },
-    { id: 'copy', group: 'capitulo', label: 'Copiar capítulo', title: 'Copiar texto completo del capítulo', icon: copiedFlash ? <Check className={ic} /> : <Copy className={ic} />, text: copiedFlash ? 'Copiado' : 'Copiar', textClass: 'hidden sm:inline', onClick: handleCopy, active: copiedFlash },
-    { id: 'exportTxt', group: 'capitulo', label: 'Descargar como .txt', title: 'Descargar capítulo como .txt', icon: <Download className={ic} />, text: '.txt', textClass: 'hidden sm:inline', onClick: onExportTxt },
+    { id: 'find', group: 'capitulo', label: 'Buscar y reemplazar', title: 'Buscar y reemplazar (Ctrl+F)', icon: <Search className={ic} />, text: isSideDock ? undefined : 'Buscar', onClick: () => togglePanel('find'), active: extraPanel === 'find' },
+    { id: 'notes', group: 'capitulo', label: 'Notas del capítulo', title: 'Notas del capítulo', icon: <FileText className={ic} />, text: isSideDock ? undefined : 'Notas', onClick: onOpenNotes },
+    { id: 'review', group: 'capitulo', label: 'Revisar (corrector)', title: 'Corrector narrativo (solo lectura)', icon: <Sparkles className={ic} />, text: isSideDock ? undefined : 'Revisar', onClick: onOpenReview },
+    { id: 'read', group: 'capitulo', label: 'Modo lectura', title: 'Modo lectura enriquecida', icon: <BookOpen className={ic} />, text: isSideDock ? undefined : 'Leer', onClick: onOpenRead },
+    { id: 'copy', group: 'capitulo', label: 'Copiar capítulo', title: 'Copiar texto completo del capítulo', icon: copiedFlash ? <Check className={ic} /> : <Copy className={ic} />, text: isSideDock ? undefined : copiedFlash ? 'Copiado' : 'Copiar', textClass: 'hidden sm:inline', onClick: handleCopy, active: copiedFlash },
+    { id: 'exportTxt', group: 'capitulo', label: 'Descargar como .txt', title: 'Descargar capítulo como .txt', icon: <Download className={ic} />, text: isSideDock ? undefined : '.txt', textClass: 'hidden sm:inline', onClick: onExportTxt },
   ];
 
   const toolById = new Map(ALL_TOOLS.map((t) => [t.id, t]));
@@ -538,7 +640,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const barItems: React.ReactNode[] = [];
   activeTools.forEach((t, i) => {
     if (i > 0 && activeTools[i - 1].group !== t.group) {
-      barItems.push(<Divider key={`div-${t.id}`} />);
+      barItems.push(<Divider key={`div-${t.id}`} vertical={isSideDock} />);
     }
     if (t.custom) {
       barItems.push(<React.Fragment key={t.id}>{t.custom}</React.Fragment>);
@@ -553,7 +655,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         disabled={t.disabled}
         onPointerDown={keepFocus}
         onClick={t.onClick}
-        className={btnClass(t.active)}
+        className={`${btnClass(t.active)} ${isSideDock ? 'w-8 !px-0' : ''}`}
       >
         {t.icon}
         {t.text && <span className={t.textClass}>{t.text}</span>}
@@ -561,24 +663,29 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     );
   });
 
-  const isDesktopFixed = desktopBounds !== null;
+  const isDesktopFixed = !isSideDock && desktopBounds !== null;
+
+  const containerStyle: React.CSSProperties | undefined = isSideDock
+    ? effectiveSide === 'right'
+      ? { right: '10px', top: '50%', transform: 'translateY(-50%)' }
+      : { left: '10px', top: '50%', transform: 'translateY(-50%)' }
+    : isDesktopFixed
+      ? {
+          left: `${desktopBounds.left}px`,
+          width: `${desktopBounds.width}px`,
+        }
+      : undefined;
+
+  const containerClass = isSideDock
+    ? `fixed z-30 flex items-center gap-1.5 pointer-events-none max-h-[82vh] ${
+        effectiveSide === 'right' ? 'flex-row-reverse' : 'flex-row'
+      }`
+    : isDesktopFixed
+      ? 'fixed bottom-4 z-30 flex flex-col items-center gap-2 pointer-events-none transition-[left,width] duration-200'
+      : 'sticky bottom-20 lg:fixed lg:bottom-4 z-30 flex flex-col items-center gap-2 pt-4 w-full pointer-events-none';
 
   return (
-    <div
-      style={
-        isDesktopFixed
-          ? {
-              left: `${desktopBounds.left}px`,
-              width: `${desktopBounds.width}px`,
-            }
-          : undefined
-      }
-      className={
-        isDesktopFixed
-          ? 'fixed bottom-4 z-30 flex flex-col items-center gap-2 pointer-events-none transition-[left,width] duration-200'
-          : 'sticky bottom-20 lg:fixed lg:bottom-4 z-30 flex flex-col items-center gap-2 pt-4 w-full pointer-events-none'
-      }
-    >
+    <div style={containerStyle} className={containerClass}>
       {/* Panel: Mis herramientas (activas y guardadas) */}
       {manageOpen && (
         <div className="pointer-events-auto w-full max-w-2xl max-h-[55vh] overflow-y-auto flex flex-col gap-3 p-3.5 rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shadow-2xl">
@@ -857,29 +964,41 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       )}
 
       {/* Métricas discretas flotantes */}
-      <p className="pointer-events-auto text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-0.5 rounded-full bg-light-background/90 dark:bg-black/85 border border-light-outline-variant/50 dark:border-dark-outline-variant/50 backdrop-blur-sm text-center shadow-sm">
-        {wordCount.toLocaleString('es')} pal. · {charCount.toLocaleString('es')}{' '}
-        car. · {wordCount > 0 ? `~${readingMinutes} min lectura · ` : ''}
-        {saveStatus}
-      </p>
+      {!isSideDock && (
+        <p className="pointer-events-auto text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-0.5 rounded-full bg-light-background/90 dark:bg-black/85 border border-light-outline-variant/50 dark:border-dark-outline-variant/50 backdrop-blur-sm text-center shadow-sm">
+          {wordCount.toLocaleString('es')} pal. · {charCount.toLocaleString('es')}{' '}
+          car. · {wordCount > 0 ? `~${readingMinutes} min lectura · ` : ''}
+          {saveStatus}
+        </p>
+      )}
 
-      {/* Dock principal de herramientas (fijo relativo al área de texto en escritorio) */}
-      <div className="pointer-events-auto relative w-full max-w-full rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md shadow-2xl flex items-center p-1 gap-0.5">
-        {/* Botón flecha izquierda (funciona con clic en PC) */}
-        {!expanded && canScrollLeft && (
+      {/* Dock principal de herramientas */}
+      <div
+        className={`pointer-events-auto relative rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md shadow-2xl flex p-1 gap-0.5 ${
+          isSideDock
+            ? 'flex-col max-h-[76vh] w-10 items-center'
+            : 'items-center w-full max-w-full'
+        }`}
+      >
+        {/* Botón flecha anterior (izquierda o arriba) */}
+        {!expanded && canScrollPrev && (
           <button
             type="button"
-            aria-label="Desplazar barra a la izquierda"
-            title="Desplazar izquierda"
+            aria-label={isSideDock ? 'Desplazar barra hacia arriba' : 'Desplazar barra a la izquierda'}
+            title={isSideDock ? 'Desplazar arriba' : 'Desplazar izquierda'}
             onPointerDown={keepFocus}
-            onClick={() => scrollByAmount(-260)}
+            onClick={() => scrollByAmount(-220)}
             className="w-8 h-8 inline-flex items-center justify-center rounded-lg shrink-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface dark:text-dark-on-surface hover:border-accent-gold transition-colors"
           >
-            <ChevronLeft className="w-4 h-4" />
+            {isSideDock ? (
+              <ArrowUp className="w-4 h-4" />
+            ) : (
+              <ChevronLeft className="w-4 h-4" />
+            )}
           </button>
         )}
 
-        {/* Contenedor desplazable (touch + wheel + drag-to-scroll) o expandido en filas */}
+        {/* Contenedor desplazable (touch + wheel + drag-to-scroll) o expandido */}
         <div
           ref={scrollRef}
           onScroll={updateScrollArrows}
@@ -890,9 +1009,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           onMouseLeave={handleMouseUpOrLeave}
           onClickCapture={handleClickCapture}
           className={
-            expanded
-              ? 'flex-1 flex flex-wrap items-center justify-center gap-1 py-0.5 px-1'
-              : 'flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar px-1 scroll-smooth cursor-grab active:cursor-grabbing'
+            isSideDock
+              ? 'flex-1 min-h-0 flex flex-col items-center gap-0.5 overflow-y-auto no-scrollbar py-1 scroll-smooth cursor-grab active:cursor-grabbing'
+              : expanded
+                ? 'flex-1 flex flex-wrap items-center justify-center gap-1 py-0.5 px-1'
+                : 'flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar px-1 scroll-smooth cursor-grab active:cursor-grabbing'
           }
         >
           {activeTools.length === 0 && (
@@ -903,43 +1024,65 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           {barItems}
         </div>
 
-        {/* Botón flecha derecha (funciona con clic en PC) */}
-        {!expanded && canScrollRight && (
+        {/* Botón flecha siguiente (derecha o abajo) */}
+        {!expanded && canScrollNext && (
           <button
             type="button"
-            aria-label="Desplazar barra a la derecha"
-            title="Desplazar derecha"
+            aria-label={isSideDock ? 'Desplazar barra hacia abajo' : 'Desplazar barra a la derecha'}
+            title={isSideDock ? 'Desplazar abajo' : 'Desplazar derecha'}
             onPointerDown={keepFocus}
-            onClick={() => scrollByAmount(260)}
+            onClick={() => scrollByAmount(220)}
             className="w-8 h-8 inline-flex items-center justify-center rounded-lg shrink-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface dark:text-dark-on-surface hover:border-accent-gold transition-colors"
           >
-            <ChevronRight className="w-4 h-4" />
+            {isSideDock ? (
+              <ArrowDown className="w-4 h-4" />
+            ) : (
+              <ChevronRight className="w-4 h-4" />
+            )}
           </button>
         )}
 
-        {/* Botón Expandir / Compactar las herramientas activas */}
+        {/* Botón Posición de barra: automático / derecha / izquierda / abajo */}
         <button
           type="button"
-          title={
-            expanded
-              ? 'Compactar en una sola fila desplazable'
-              : 'Mostrar todas las herramientas de la barra en varias filas'
-          }
-          aria-label={expanded ? 'Compactar barra' : 'Expandir barra'}
+          title={dockButtonTitle}
+          aria-label="Cambiar posición de la barra"
           onPointerDown={keepFocus}
-          onClick={() => setExpanded((v) => !v)}
+          onClick={cycleDockMode}
           className={`w-8 h-8 inline-flex items-center justify-center rounded-lg shrink-0 transition-colors border ${
-            expanded
+            isSideDock
               ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
               : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface'
           }`}
         >
-          {expanded ? (
-            <Rows2 className="w-3.5 h-3.5" />
-          ) : (
-            <LayoutGrid className="w-3.5 h-3.5" />
-          )}
+          <Columns2 className="w-3.5 h-3.5" />
         </button>
+
+        {/* Botón Expandir / Compactar las herramientas activas */}
+        {!isSideDock && (
+          <button
+            type="button"
+            title={
+              expanded
+                ? 'Compactar en una sola fila desplazable'
+                : 'Mostrar todas las herramientas de la barra en varias filas'
+            }
+            aria-label={expanded ? 'Compactar barra' : 'Expandir barra'}
+            onPointerDown={keepFocus}
+            onClick={() => setExpanded((v) => !v)}
+            className={`w-8 h-8 inline-flex items-center justify-center rounded-lg shrink-0 transition-colors border ${
+              expanded
+                ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
+                : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface'
+            }`}
+          >
+            {expanded ? (
+              <Rows2 className="w-3.5 h-3.5" />
+            ) : (
+              <LayoutGrid className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
 
         {/* Botón Mis herramientas: elegir activas y guardadas (siempre visible) */}
         <button

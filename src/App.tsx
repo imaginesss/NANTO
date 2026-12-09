@@ -234,16 +234,14 @@ export default function App() {
         theme={theme}
         localWorksCount={data.p.length}
         onToggleTheme={toggleTheme}
-              onSignIn={() => void cloudAuth.signInWithGoogle()}
+                    onSignIn={() => void cloudAuth.signInWithGoogle()}
       onEmailSignIn={(email, password, isRegister) =>
         void cloudAuth.signInWithEmail(email, password, isRegister)
-        onResetPassword={(email) => void cloudAuth.resetPassword(email)}
-  onSignIn={() => void cloudAuth.signInWithGoogle()}
       }
+      onResetPassword={(email) => void cloudAuth.resetPassword(email)}
     />
     );
   }
-
   return (
     <div className="min-h-screen flex bg-light-background dark:bg-black text-light-on-surface dark:text-dark-on-surface">
       {/* Barra lateral de escritorio */}

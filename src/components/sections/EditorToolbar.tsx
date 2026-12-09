@@ -30,6 +30,7 @@ import {
   Redo2,
   Rows2,
   Search,
+  SlidersHorizontal,
   Sparkles,
   StickyNote,
   Strikethrough,
@@ -113,6 +114,60 @@ const SYMBOL_ITEMS: Array<{
   { label: '§', title: 'Signo de sección', before: '§ ' },
 ];
 
+/**
+ * Herramientas que se ven en la barra la primera vez.
+ * Todas las demás quedan en "Guardadas / Más herramientas".
+ */
+const DEFAULT_ACTIVE: string[] = [
+  'undo',
+  'redo',
+  'dialogue',
+  'narrator',
+  'paragraph',
+  'pin',
+  'bold',
+  'italic',
+  'h1',
+  'separator',
+  'symbols',
+  'find',
+  'notes',
+  'read',
+];
+
+/** Clave donde se recuerda la elección en este dispositivo */
+const STORAGE_KEY = 'nanto.toolbar.active.v1';
+
+const loadActiveIds = (): string[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_ACTIVE;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_ACTIVE;
+    return parsed.filter((x): x is string => typeof x === 'string');
+  } catch {
+    return DEFAULT_ACTIVE;
+  }
+};
+
+interface ToolDef {
+  id: string;
+  /** Las herramientas del mismo grupo van juntas, con una raya entre grupos */
+  group: string;
+  /** Nombre en lenguaje sencillo para el menú */
+  label: string;
+  title: string;
+  icon: React.ReactNode;
+  /** Texto que se ve junto al icono en la barra (opcional) */
+  text?: string;
+  textClass?: string;
+  onClick?: () => void;
+  active?: boolean;
+  disabled?: boolean;
+  /** Para herramientas con diseño propio (tamaño de letra) */
+  custom?: React.ReactNode;
+}
+
 const Divider = () => (
   <span
     aria-hidden="true"
@@ -186,6 +241,18 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     width: number;
   } | null>(null);
 
+  // Herramientas activas (en orden) y panel para elegirlas
+  const [activeIds, setActiveIds] = useState<string[]>(loadActiveIds);
+  const [manageOpen, setManageOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(activeIds));
+    } catch {
+      /* si el navegador no deja guardar, la barra sigue funcionando */
+    }
+  }, [activeIds]);
+
   const updateDesktopBounds = useCallback(() => {
     if (typeof window === 'undefined' || window.innerWidth < 1024) {
       setDesktopBounds(null);
@@ -245,6 +312,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       window.removeEventListener('resize', updateScrollArrows);
     };
   }, [updateScrollArrows]);
+
+  // Al cambiar las herramientas activas, recalcula las flechas de desplazamiento
+  useEffect(() => {
+    updateScrollArrows();
+  }, [activeIds, updateScrollArrows]);
 
   const scrollByAmount = (delta: number) => {
     const el = scrollRef.current;
@@ -324,6 +396,12 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const btnClass = (active = false) =>
     `${btnBase} ${active ? btnActive : btnIdle}`;
 
+  // Botones pequeños del panel "Mis herramientas"
+  const panelBtn =
+    'h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border border-light-outline-variant dark:border-dark-outline-variant hover:border-accent-gold transition-colors disabled:opacity-35 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold';
+  const panelBtnPrimary =
+    'h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 bg-accent-gold text-light-on-primary-container hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold';
+
   const keepFocus = (e: React.PointerEvent) => {
     e.preventDefault();
   };
@@ -334,8 +412,154 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     window.setTimeout(() => setCopiedFlash(false), 1600);
   };
 
-  const togglePanel = (p: ExtraToolbarPanel) =>
+  const togglePanel = (p: ExtraToolbarPanel) => {
+    setManageOpen(false);
     onChangeExtraPanel(extraPanel === p ? 'none' : p);
+  };
+
+  const toggleManage = () => {
+    if (!manageOpen) onChangeExtraPanel('none');
+    setManageOpen((v) => !v);
+  };
+
+  /* ---------- Catálogo de todas las herramientas ---------- */
+  const ic = 'w-3.5 h-3.5';
+
+  const fontSizeWidget = (
+    <div className="inline-flex items-center rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 h-8 px-0.5 shrink-0">
+      <button
+        type="button"
+        title="Reducir tamaño de letra"
+        aria-label="Reducir letra"
+        disabled={fontSize <= 14}
+        onPointerDown={keepFocus}
+        onClick={() => onChangeFontSize(-2)}
+        className="w-6 h-6 inline-flex items-center justify-center rounded text-xs font-mono hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-35"
+      >
+        −
+      </button>
+      <span
+        title="Tamaño actual"
+        className="px-1 text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center gap-0.5"
+      >
+        <Type className="w-3 h-3" />
+        {fontSize}
+      </span>
+      <button
+        type="button"
+        title="Aumentar tamaño de letra"
+        aria-label="Aumentar letra"
+        disabled={fontSize >= 32}
+        onPointerDown={keepFocus}
+        onClick={() => onChangeFontSize(2)}
+        className="w-6 h-6 inline-flex items-center justify-center rounded text-xs font-mono hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-35"
+      >
+        +
+      </button>
+    </div>
+  );
+
+  const ALL_TOOLS: ToolDef[] = [
+    // Historial
+    { id: 'undo', group: 'historial', label: 'Deshacer', title: 'Deshacer (Ctrl+Z)', icon: <Undo2 className={ic} />, onClick: onUndo, disabled: !canUndo },
+    { id: 'redo', group: 'historial', label: 'Rehacer', title: 'Rehacer (Ctrl+Shift+Z)', icon: <Redo2 className={ic} />, onClick: onRedo, disabled: !canRedo },
+
+    // Bloques narrativos
+    { id: 'dialogue', group: 'narrativa', label: 'Diálogo de personaje', title: 'Insertar diálogo de personaje', icon: <UserPlus className={ic} />, text: 'Diálogo', onClick: () => togglePanel('who'), active: extraPanel === 'who' },
+    { id: 'narrator', group: 'narrativa', label: 'Raya de narrador', title: 'Insertar línea con raya de narrador (—)', icon: <Minus className={ic} />, text: 'Raya', onClick: onInsertNarrator },
+    { id: 'paragraph', group: 'narrativa', label: 'Párrafo nuevo', title: 'Añadir nuevo párrafo', icon: <Pilcrow className={ic} />, text: 'Párrafo', onClick: onInsertParagraph },
+    { id: 'pin', group: 'narrativa', label: 'Nota adhesiva (post-it)', title: 'Agregar nota adhesiva (post-it)', icon: <StickyNote className={ic} />, text: 'Post-it', onClick: onAddPin },
+    { id: 'image', group: 'narrativa', label: 'Imagen', title: 'Insertar imagen en el capítulo', icon: <ImagePlus className={ic} />, text: 'Imagen', textClass: 'hidden sm:inline', onClick: onInsertImage },
+
+    // Formato de texto
+    { id: 'bold', group: 'formato', label: 'Negrita', title: 'Negrita (Ctrl+B)', icon: <Bold className={ic} />, onClick: () => onWrapSelection('**', '**') },
+    { id: 'italic', group: 'formato', label: 'Cursiva', title: 'Cursiva (Ctrl+I)', icon: <Italic className={ic} />, onClick: () => onWrapSelection('_', '_') },
+    { id: 'strike', group: 'formato', label: 'Tachado', title: 'Tachado (~~texto~~)', icon: <Strikethrough className={ic} />, onClick: () => onWrapSelection('~~', '~~') },
+    { id: 'h1', group: 'formato', label: 'Título de sección', title: 'Título de sección (#)', icon: <Heading1 className={ic} />, onClick: () => onToggleHeading(1), active: isH1 && !isH2 },
+    { id: 'h2', group: 'formato', label: 'Subtítulo', title: 'Subtítulo (##)', icon: <Heading2 className={ic} />, onClick: () => onToggleHeading(2), active: isH2 },
+    { id: 'quote', group: 'formato', label: 'Cita o epígrafe', title: 'Cita o epígrafe (>)', icon: <Quote className={ic} />, onClick: onToggleBlockquote, active: isQuote },
+    { id: 'list', group: 'formato', label: 'Lista con viñetas', title: 'Lista con viñetas', icon: <List className={ic} />, onClick: () => onWrapSelection('\n• ') },
+    { id: 'separator', group: 'formato', label: 'Separador de escena', title: 'Separador de escena (◇)', icon: <span className="font-headline text-sm leading-none">◇</span>, onClick: onInsertSeparator },
+    { id: 'symbols', group: 'formato', label: 'Símbolos literarios', title: 'Símbolos literarios («» “” — … ¿? ¡!)', icon: <MessageSquareQuote className={ic} />, text: '«»', onClick: () => togglePanel('symbols'), active: extraPanel === 'symbols' },
+
+    // Alineación y sangría
+    { id: 'alignLeft', group: 'alinear', label: 'Alinear a la izquierda', title: 'Alinear a la izquierda', icon: <AlignLeft className={ic} />, onClick: () => onSetAlign('left'), active: currentAlign === 'left' },
+    { id: 'alignCenter', group: 'alinear', label: 'Centrar párrafo', title: 'Centrar párrafo', icon: <AlignCenter className={ic} />, onClick: () => onSetAlign('center'), active: currentAlign === 'center' },
+    { id: 'alignRight', group: 'alinear', label: 'Alinear a la derecha', title: 'Alinear a la derecha', icon: <AlignRight className={ic} />, onClick: () => onSetAlign('right'), active: currentAlign === 'right' },
+    { id: 'alignJustify', group: 'alinear', label: 'Justificar párrafo', title: 'Justificar párrafo', icon: <AlignJustify className={ic} />, onClick: () => onSetAlign('justify'), active: currentAlign === 'justify' },
+    { id: 'indent', group: 'alinear', label: 'Sangría de primera línea', title: 'Sangría de primera línea', icon: <IndentIncrease className={ic} />, onClick: onToggleIndent, active: isIndented },
+
+    // Tamaño de letra y enfoque
+    { id: 'fontsize', group: 'vista', label: 'Tamaño de letra', title: 'Tamaño de letra', icon: <Type className={ic} />, custom: fontSizeWidget },
+    { id: 'focus', group: 'vista', label: 'Modo enfoque', title: 'Modo máquina de escribir (centrar línea activa)', icon: <Crosshair className={ic} />, text: 'Enfoque', textClass: 'hidden sm:inline', onClick: onToggleCenterMode, active: centerMode },
+
+    // Orden y gestión del bloque activo
+    { id: 'moveUp', group: 'bloque', label: 'Subir bloque', title: 'Subir bloque', icon: <ArrowUp className={ic} />, onClick: () => onMoveBlock(-1), disabled: activeBlockIdx <= 0 },
+    { id: 'moveDown', group: 'bloque', label: 'Bajar bloque', title: 'Bajar bloque', icon: <ArrowDown className={ic} />, onClick: () => onMoveBlock(1), disabled: activeBlockIdx >= blockCount - 1 },
+    { id: 'duplicate', group: 'bloque', label: 'Duplicar bloque', title: 'Duplicar bloque actual', icon: <CopyPlus className={ic} />, onClick: onDuplicateBlock },
+    { id: 'remove', group: 'bloque', label: 'Quitar bloque', title: 'Quitar etiqueta de diálogo o eliminar bloque', icon: <Trash2 className={ic} />, onClick: onRemoveBlock },
+
+    // Herramientas de capítulo
+    { id: 'find', group: 'capitulo', label: 'Buscar y reemplazar', title: 'Buscar y reemplazar (Ctrl+F)', icon: <Search className={ic} />, text: 'Buscar', onClick: () => togglePanel('find'), active: extraPanel === 'find' },
+    { id: 'notes', group: 'capitulo', label: 'Notas del capítulo', title: 'Notas del capítulo', icon: <FileText className={ic} />, text: 'Notas', onClick: onOpenNotes },
+    { id: 'review', group: 'capitulo', label: 'Revisar (corrector)', title: 'Corrector narrativo (solo lectura)', icon: <Sparkles className={ic} />, text: 'Revisar', onClick: onOpenReview },
+    { id: 'read', group: 'capitulo', label: 'Modo lectura', title: 'Modo lectura enriquecida', icon: <BookOpen className={ic} />, text: 'Leer', onClick: onOpenRead },
+    { id: 'copy', group: 'capitulo', label: 'Copiar capítulo', title: 'Copiar texto completo del capítulo', icon: copiedFlash ? <Check className={ic} /> : <Copy className={ic} />, text: copiedFlash ? 'Copiado' : 'Copiar', textClass: 'hidden sm:inline', onClick: handleCopy, active: copiedFlash },
+    { id: 'exportTxt', group: 'capitulo', label: 'Descargar como .txt', title: 'Descargar capítulo como .txt', icon: <Download className={ic} />, text: '.txt', textClass: 'hidden sm:inline', onClick: onExportTxt },
+  ];
+
+  const toolById = new Map(ALL_TOOLS.map((t) => [t.id, t]));
+
+  // Activas: en el orden que eligió la persona (se ignoran ids desconocidos)
+  const activeTools = activeIds
+    .map((id) => toolById.get(id))
+    .filter((t): t is ToolDef => Boolean(t));
+  const activeSet = new Set(activeTools.map((t) => t.id));
+  // Guardadas: todo lo demás, con los datos intactos
+  const savedTools = ALL_TOOLS.filter((t) => !activeSet.has(t.id));
+
+  const useNow = (id: string) =>
+    setActiveIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  const saveAway = (id: string) =>
+    setActiveIds((prev) => prev.filter((x) => x !== id));
+  const moveTool = (id: string, dir: -1 | 1) =>
+    setActiveIds((prev) => {
+      const ids = prev.filter((x) => toolById.has(x));
+      const i = ids.indexOf(id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= ids.length) return ids;
+      const next = [...ids];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  const resetTools = () => setActiveIds(DEFAULT_ACTIVE);
+
+  // Botones de la barra, con una raya entre grupos
+  const barItems: React.ReactNode[] = [];
+  activeTools.forEach((t, i) => {
+    if (i > 0 && activeTools[i - 1].group !== t.group) {
+      barItems.push(<Divider key={`div-${t.id}`} />);
+    }
+    if (t.custom) {
+      barItems.push(<React.Fragment key={t.id}>{t.custom}</React.Fragment>);
+      return;
+    }
+    barItems.push(
+      <button
+        key={t.id}
+        type="button"
+        title={t.title}
+        aria-label={t.label}
+        disabled={t.disabled}
+        onPointerDown={keepFocus}
+        onClick={t.onClick}
+        className={btnClass(t.active)}
+      >
+        {t.icon}
+        {t.text && <span className={t.textClass}>{t.text}</span>}
+      </button>,
+    );
+  });
 
   const isDesktopFixed = desktopBounds !== null;
 
@@ -355,6 +579,128 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           : 'sticky bottom-20 lg:fixed lg:bottom-4 z-30 flex flex-col items-center gap-2 pt-4 w-full pointer-events-none'
       }
     >
+      {/* Panel: Mis herramientas (activas y guardadas) */}
+      {manageOpen && (
+        <div className="pointer-events-auto w-full max-w-2xl max-h-[55vh] overflow-y-auto flex flex-col gap-3 p-3.5 rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shadow-2xl">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Mis herramientas
+            </span>
+            <button
+              type="button"
+              aria-label="Cerrar mis herramientas"
+              onClick={() => setManageOpen(false)}
+              className="w-6 h-6 inline-flex items-center justify-center rounded-md hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Elige qué botones quieres ver en la barra. Los que quites quedan
+            guardados abajo y puedes traerlos de vuelta cuando quieras. No se
+            pierde nada.
+          </p>
+
+          {/* En la barra */}
+          <section className="flex flex-col gap-1.5">
+            <h4 className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+              En tu barra ({activeTools.length})
+            </h4>
+            {activeTools.length === 0 && (
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Tu barra está vacía. Toca “Usar ahora” en una herramienta de
+                abajo.
+              </p>
+            )}
+            <ul className="flex flex-col gap-1">
+              {activeTools.map((t, i) => (
+                <li
+                  key={t.id}
+                  className="flex items-center gap-2 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-black/40 px-2 py-1"
+                >
+                  <span className="w-6 inline-flex items-center justify-center shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {t.icon}
+                  </span>
+                  <span className="flex-1 min-w-0 truncate text-xs text-light-on-surface dark:text-dark-on-surface">
+                    {t.label}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Mover ${t.label} hacia arriba`}
+                    title="Subir en la barra"
+                    disabled={i === 0}
+                    onClick={() => moveTool(t.id, -1)}
+                    className={`${panelBtn} !px-2`}
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Mover ${t.label} hacia abajo`}
+                    title="Bajar en la barra"
+                    disabled={i === activeTools.length - 1}
+                    onClick={() => moveTool(t.id, 1)}
+                    className={`${panelBtn} !px-2`}
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Guardar ${t.label}`}
+                    onClick={() => saveAway(t.id)}
+                    className={panelBtn}
+                  >
+                    Guardar
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {/* Guardadas */}
+          <section className="flex flex-col gap-1.5">
+            <h4 className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Guardadas / Más herramientas ({savedTools.length})
+            </h4>
+            {savedTools.length === 0 && (
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Todas tus herramientas ya están en la barra.
+              </p>
+            )}
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+              {savedTools.map((t) => (
+                <li
+                  key={t.id}
+                  className="flex items-center gap-2 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-black/40 px-2 py-1"
+                >
+                  <span className="w-6 inline-flex items-center justify-center shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {t.icon}
+                  </span>
+                  <span className="flex-1 min-w-0 truncate text-xs text-light-on-surface dark:text-dark-on-surface">
+                    {t.label}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Usar ${t.label} ahora`}
+                    onClick={() => useNow(t.id)}
+                    className={panelBtnPrimary}
+                  >
+                    Usar ahora
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <div className="flex justify-end">
+            <button type="button" onClick={resetTools} className={panelBtn}>
+              Volver a lo básico
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Panel: Selector de personaje */}
       {extraPanel === 'who' && (
         <div className="pointer-events-auto w-full max-w-2xl max-h-[45vh] overflow-y-auto flex flex-col gap-2.5 p-3.5 rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shadow-2xl">
@@ -549,392 +895,12 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               : 'flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar px-1 scroll-smooth cursor-grab active:cursor-grabbing'
           }
         >
-          {/* 1. Historial */}
-          <button
-            type="button"
-            disabled={!canUndo}
-            title="Deshacer (Ctrl+Z)"
-            aria-label="Deshacer"
-            onPointerDown={keepFocus}
-            onClick={onUndo}
-            className={btnClass()}
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={!canRedo}
-            title="Rehacer (Ctrl+Shift+Z)"
-            aria-label="Rehacer"
-            onPointerDown={keepFocus}
-            onClick={onRedo}
-            className={btnClass()}
-          >
-            <Redo2 className="w-3.5 h-3.5" />
-          </button>
-
-          <Divider />
-
-          {/* 2. Bloques narrativos */}
-          <button
-            type="button"
-            title="Insertar diálogo de personaje"
-            onPointerDown={keepFocus}
-            onClick={() => togglePanel('who')}
-            className={btnClass(extraPanel === 'who')}
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Diálogo</span>
-          </button>
-          <button
-            type="button"
-            title="Insertar línea con raya de narrador (—)"
-            onPointerDown={keepFocus}
-            onClick={onInsertNarrator}
-            className={btnClass()}
-          >
-            <Minus className="w-3.5 h-3.5" />
-            <span>Raya</span>
-          </button>
-          <button
-            type="button"
-            title="Añadir nuevo párrafo"
-            onPointerDown={keepFocus}
-            onClick={onInsertParagraph}
-            className={btnClass()}
-          >
-            <Pilcrow className="w-3.5 h-3.5" />
-            <span>Párrafo</span>
-          </button>
-          <button
-            type="button"
-            title="Agregar nota adhesiva (post-it)"
-            onPointerDown={keepFocus}
-            onClick={onAddPin}
-            className={btnClass()}
-          >
-            <StickyNote className="w-3.5 h-3.5" />
-            <span>Post-it</span>
-          </button>
-          <button
-            type="button"
-            title="Insertar imagen en el capítulo"
-            onPointerDown={keepFocus}
-            onClick={onInsertImage}
-            className={btnClass()}
-          >
-            <ImagePlus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Imagen</span>
-          </button>
-
-          <Divider />
-
-          {/* 3. Formato de texto */}
-          <button
-            type="button"
-            title="Negrita (Ctrl+B)"
-            aria-label="Negrita"
-            onPointerDown={keepFocus}
-            onClick={() => onWrapSelection('**', '**')}
-            className={btnClass()}
-          >
-            <Bold className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Cursiva (Ctrl+I)"
-            aria-label="Cursiva"
-            onPointerDown={keepFocus}
-            onClick={() => onWrapSelection('_', '_')}
-            className={btnClass()}
-          >
-            <Italic className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Tachado (~~texto~~)"
-            aria-label="Tachado"
-            onPointerDown={keepFocus}
-            onClick={() => onWrapSelection('~~', '~~')}
-            className={btnClass()}
-          >
-            <Strikethrough className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Título de sección (#)"
-            aria-label="Título H1"
-            onPointerDown={keepFocus}
-            onClick={() => onToggleHeading(1)}
-            className={btnClass(isH1 && !isH2)}
-          >
-            <Heading1 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Subtítulo (##)"
-            aria-label="Subtítulo H2"
-            onPointerDown={keepFocus}
-            onClick={() => onToggleHeading(2)}
-            className={btnClass(isH2)}
-          >
-            <Heading2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Cita o epígrafe (>)"
-            aria-label="Cita"
-            onPointerDown={keepFocus}
-            onClick={onToggleBlockquote}
-            className={btnClass(isQuote)}
-          >
-            <Quote className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Lista con viñetas"
-            aria-label="Lista"
-            onPointerDown={keepFocus}
-            onClick={() => onWrapSelection('\n• ')}
-            className={btnClass()}
-          >
-            <List className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Separador de escena (◇)"
-            onPointerDown={keepFocus}
-            onClick={onInsertSeparator}
-            className={btnClass()}
-          >
-            <span className="font-headline text-sm leading-none">◇</span>
-          </button>
-          <button
-            type="button"
-            title="Símbolos literarios («» “” — … ¿? ¡!)"
-            onPointerDown={keepFocus}
-            onClick={() => togglePanel('symbols')}
-            className={btnClass(extraPanel === 'symbols')}
-          >
-            <MessageSquareQuote className="w-3.5 h-3.5" />
-            <span>«»</span>
-          </button>
-
-          <Divider />
-
-          {/* 4. Alineación y sangría */}
-          <button
-            type="button"
-            title="Alinear a la izquierda"
-            aria-label="Alinear izquierda"
-            onPointerDown={keepFocus}
-            onClick={() => onSetAlign('left')}
-            className={btnClass(currentAlign === 'left')}
-          >
-            <AlignLeft className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Centrar párrafo"
-            aria-label="Centrar"
-            onPointerDown={keepFocus}
-            onClick={() => onSetAlign('center')}
-            className={btnClass(currentAlign === 'center')}
-          >
-            <AlignCenter className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Alinear a la derecha"
-            aria-label="Alinear derecha"
-            onPointerDown={keepFocus}
-            onClick={() => onSetAlign('right')}
-            className={btnClass(currentAlign === 'right')}
-          >
-            <AlignRight className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Justificar párrafo"
-            aria-label="Justificar"
-            onPointerDown={keepFocus}
-            onClick={() => onSetAlign('justify')}
-            className={btnClass(currentAlign === 'justify')}
-          >
-            <AlignJustify className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Sangría de primera línea"
-            aria-label="Sangría"
-            onPointerDown={keepFocus}
-            onClick={onToggleIndent}
-            className={btnClass(isIndented)}
-          >
-            <IndentIncrease className="w-3.5 h-3.5" />
-          </button>
-
-          <Divider />
-
-          {/* 5. Tamaño tipográfico preciso */}
-          <div className="inline-flex items-center rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 h-8 px-0.5 shrink-0">
-            <button
-              type="button"
-              title="Reducir tamaño de letra"
-              aria-label="Reducir letra"
-              disabled={fontSize <= 14}
-              onPointerDown={keepFocus}
-              onClick={() => onChangeFontSize(-2)}
-              className="w-6 h-6 inline-flex items-center justify-center rounded text-xs font-mono hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-35"
-            >
-              −
-            </button>
-            <span
-              title="Tamaño actual"
-              className="px-1 text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center gap-0.5"
-            >
-              <Type className="w-3 h-3" />
-              {fontSize}
+          {activeTools.length === 0 && (
+            <span className="px-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+              Toca el botón de ajustes para elegir tus herramientas
             </span>
-            <button
-              type="button"
-              title="Aumentar tamaño de letra"
-              aria-label="Aumentar letra"
-              disabled={fontSize >= 32}
-              onPointerDown={keepFocus}
-              onClick={() => onChangeFontSize(2)}
-              className="w-6 h-6 inline-flex items-center justify-center rounded text-xs font-mono hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-35"
-            >
-              +
-            </button>
-          </div>
-
-          <button
-            type="button"
-            title="Modo máquina de escribir (centrar línea activa)"
-            onPointerDown={keepFocus}
-            onClick={onToggleCenterMode}
-            className={btnClass(centerMode)}
-          >
-            <Crosshair className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Enfoque</span>
-          </button>
-
-          <Divider />
-
-          {/* 6. Orden y gestión del bloque activo */}
-          <button
-            type="button"
-            disabled={activeBlockIdx <= 0}
-            title="Subir bloque"
-            aria-label="Subir bloque"
-            onPointerDown={keepFocus}
-            onClick={() => onMoveBlock(-1)}
-            className={btnClass()}
-          >
-            <ArrowUp className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={activeBlockIdx >= blockCount - 1}
-            title="Bajar bloque"
-            aria-label="Bajar bloque"
-            onPointerDown={keepFocus}
-            onClick={() => onMoveBlock(1)}
-            className={btnClass()}
-          >
-            <ArrowDown className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Duplicar bloque actual"
-            aria-label="Duplicar bloque"
-            onPointerDown={keepFocus}
-            onClick={onDuplicateBlock}
-            className={btnClass()}
-          >
-            <CopyPlus className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            title="Quitar etiqueta de diálogo o eliminar bloque"
-            aria-label="Quitar bloque"
-            onPointerDown={keepFocus}
-            onClick={onRemoveBlock}
-            className={btnClass()}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-
-          <Divider />
-
-          {/* 7. Herramientas de capítulo */}
-          <button
-            type="button"
-            title="Buscar y reemplazar (Ctrl+F)"
-            onPointerDown={keepFocus}
-            onClick={() => togglePanel('find')}
-            className={btnClass(extraPanel === 'find')}
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span>Buscar</span>
-          </button>
-          <button
-            type="button"
-            title="Notas del capítulo"
-            onPointerDown={keepFocus}
-            onClick={onOpenNotes}
-            className={btnClass()}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Notas</span>
-          </button>
-          <button
-            type="button"
-            title="Corrector narrativo (solo lectura)"
-            onPointerDown={keepFocus}
-            onClick={onOpenReview}
-            className={btnClass()}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Revisar</span>
-          </button>
-          <button
-            type="button"
-            title="Modo lectura enriquecida"
-            onPointerDown={keepFocus}
-            onClick={onOpenRead}
-            className={btnClass()}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Leer</span>
-          </button>
-          <button
-            type="button"
-            title="Copiar texto completo del capítulo"
-            onPointerDown={keepFocus}
-            onClick={handleCopy}
-            className={btnClass(copiedFlash)}
-          >
-            {copiedFlash ? (
-              <Check className="w-3.5 h-3.5" />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
-            <span className="hidden sm:inline">
-              {copiedFlash ? 'Copiado' : 'Copiar'}
-            </span>
-          </button>
-          <button
-            type="button"
-            title="Descargar capítulo como .txt"
-            onPointerDown={keepFocus}
-            onClick={onExportTxt}
-            className={btnClass()}
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">.txt</span>
-          </button>
+          )}
+          {barItems}
         </div>
 
         {/* Botón flecha derecha (funciona con clic en PC) */}
@@ -951,13 +917,13 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           </button>
         )}
 
-        {/* Botón Expandir / Compactar todas las herramientas */}
+        {/* Botón Expandir / Compactar las herramientas activas */}
         <button
           type="button"
           title={
             expanded
               ? 'Compactar en una sola fila desplazable'
-              : 'Mostrar todas las herramientas en varias filas'
+              : 'Mostrar todas las herramientas de la barra en varias filas'
           }
           aria-label={expanded ? 'Compactar barra' : 'Expandir barra'}
           onPointerDown={keepFocus}
@@ -973,6 +939,23 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           ) : (
             <LayoutGrid className="w-3.5 h-3.5" />
           )}
+        </button>
+
+        {/* Botón Mis herramientas: elegir activas y guardadas (siempre visible) */}
+        <button
+          type="button"
+          title="Elegir qué herramientas ver en la barra"
+          aria-label="Mis herramientas"
+          aria-expanded={manageOpen}
+          onPointerDown={keepFocus}
+          onClick={toggleManage}
+          className={`w-8 h-8 inline-flex items-center justify-center rounded-lg shrink-0 transition-colors border ${
+            manageOpen
+              ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
+              : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface'
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
         </button>
       </div>
     </div>

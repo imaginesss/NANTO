@@ -38,12 +38,12 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       <header className="h-16 px-5 sm:px-8 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img
-            src={`${import.meta.env.BASE_URL}nanto-logo.webp`}
+            src={`${import.meta.env.BASE_URL}nanto-logo.png`}
             alt="Logo de NANTO"
-            className="w-7 h-7 rounded object-contain"
+            className="w-auto h-12 rounded object-contain"
           />
           <span className="font-headline text-lg font-semibold tracking-tight">
-            NANTO
+            Nanto
           </span>
         </div>
 
@@ -71,9 +71,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         {!authReady ? (
           <div className="flex flex-col items-center gap-4 text-center">
             <img
-              src={`${import.meta.env.BASE_URL}nanto-logo.webp`}
+              src={`${import.meta.env.BASE_URL}nanto-logo.png`}
               alt="Logo de NANTO"
-              className="w-12 h-12 rounded-lg object-contain opacity-90"
+              className="w-auto h-16 rounded-lg object-contain opacity-90"
             />
             <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Verificando tu sesión…
@@ -82,9 +82,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         ) : (
           <section className="w-full max-w-sm rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-7 sm:p-8 flex flex-col items-center text-center gap-6">
             <img
-              src={`${import.meta.env.BASE_URL}nanto-logo.webp`}
+              src={`${import.meta.env.BASE_URL}nanto-logo.png`}
               alt="Logo de NANTO"
-              className="w-16 h-16 rounded-xl object-contain"
+              className="w-auto h-20 rounded-xl object-contain"
             />
 
             <div className="flex flex-col gap-2">

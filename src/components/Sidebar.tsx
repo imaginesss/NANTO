@@ -102,7 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="flex items-center gap-2.5 min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold rounded"
         >
           <img
-            src="/nanto-logo.webp"
+            src="/nanto-logo.png"
             alt="Logo de NANTO"
             className="w-8 h-8 rounded object-contain shrink-0"
           />

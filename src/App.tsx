@@ -273,9 +273,9 @@ export default function App() {
             className="flex items-center gap-2 whitespace-nowrap shrink-0"
           >
             <img
-              src="/nanto-logo.webp"
+              src="/nanto-logo.png"
               alt="Logo de NANTO"
-              className="w-7 h-7 rounded object-contain"
+              className="w-auto h-16 rounded object-contain"
             />
             <span className="font-headline text-lg font-semibold">NANTO</span>
           </button>

@@ -730,7 +730,10 @@ export default function App() {
       <MobileNav
         activeSection={activeSection}
         moreOpen={moreMenuOpen}
-        hiddenForKeyboard={activeSection === 'editor' && editorFocused}
+        hiddenForKeyboard={
+          activeSection === 'editor' &&
+          (editorFocused || editorTab === 'Escribir')
+        }
         onNavigate={navigate}
         onOpenMore={() => setMoreMenuOpen(true)}
         onCloseMore={() => setMoreMenuOpen(false)}
@@ -744,7 +747,7 @@ export default function App() {
         onCreate={handleCreateProject}
       />
 
-      {/* Guía rápida de inicio por diapositivas y secciones */}
+      {/* Guía rápida de inicio por diapositivas, secciones y herramientas */}
       <QuickGuideModal
         open={guideOpen}
         onClose={() => setGuideOpen(false)}

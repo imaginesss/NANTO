@@ -2,48 +2,48 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Acento e indicadores */
-  --color-accent-gold: #D8C56A;
-  --color-success: #4ADE80;
-  --color-warning: #FBBF24;
+  /* Acento oficial e indicadores */
+  --color-accent-gold: #D4A838;
+  --color-success: #22C55E;
+  --color-warning: #EAB308;
 
-  /* Paleta oscura original de NANTO */
-  --color-dark-primary: #F5E183;
-  --color-dark-on-primary: #393000;
-  --color-dark-primary-container: #D8C56A;
-  --color-dark-on-primary-container: #1A1600;
-  --color-dark-secondary: #D2C79B;
-  --color-dark-tertiary: #E4DDFF;
-  --color-dark-background: #000000;
-  --color-dark-surface: #121318;
-  --color-dark-surface-dim: #0B0C10;
-  --color-dark-surface-container-low: #1A1B20;
-  --color-dark-surface-container: #1E1F24;
-  --color-dark-surface-container-high: #292A2F;
-  --color-dark-surface-container-highest: #34343A;
-  --color-dark-on-surface: #E3E2E9;
-  --color-dark-on-surface-variant: #CDC6B3;
-  --color-dark-outline-variant: #4B4738;
+  /* Paleta oscura oficial (beige oscuro, crema y amarillo cálido) */
+  --color-dark-primary: #E8C468;
+  --color-dark-on-primary: #2B2004;
+  --color-dark-primary-container: #4A370B;
+  --color-dark-on-primary-container: #FFF3CF;
+  --color-dark-secondary: #D4BE92;
+  --color-dark-tertiary: #EBD8AE;
+  --color-dark-background: #0F0D09;
+  --color-dark-surface: #15120D;
+  --color-dark-surface-dim: #0A0806;
+  --color-dark-surface-container-low: #1A1610;
+  --color-dark-surface-container: #221C14;
+  --color-dark-surface-container-high: #2B241A;
+  --color-dark-surface-container-highest: #362D21;
+  --color-dark-on-surface: #F7F2E6;
+  --color-dark-on-surface-variant: #CFC3AC;
+  --color-dark-outline-variant: #4A3F2E;
 
-  /* Paleta clara original de NANTO */
-  --color-light-primary: #6C5E0A;
+  /* Paleta clara oficial (blanco cálido, beige y amarillo) */
+  --color-light-primary: #8C6200;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #D8C56A;
-  --color-light-on-primary-container: #221C00;
-  --color-light-secondary: #665E3B;
-  --color-light-tertiary: #5F5791;
-  --color-light-background: #FAF8FF;
-  --color-light-surface: #FAF8FF;
-  --color-light-surface-dim: #DCD9E0;
-  --color-light-surface-container-low: #F4F3FA;
-  --color-light-surface-container: #EEEDF4;
-  --color-light-surface-container-high: #E9E7EE;
-  --color-light-surface-container-highest: #E3E2E9;
-  --color-light-on-surface: #1A1B20;
-  --color-light-on-surface-variant: #4B4738;
-  --color-light-outline-variant: #CDC6B3;
+  --color-light-primary-container: #FCECC2;
+  --color-light-on-primary-container: #291C00;
+  --color-light-secondary: #8A6D3B;
+  --color-light-tertiary: #A67C2E;
+  --color-light-background: #FFFDF9;
+  --color-light-surface: #FFFFFF;
+  --color-light-surface-dim: #EAE0CA;
+  --color-light-surface-container-low: #FCF8EF;
+  --color-light-surface-container: #F5ECD8;
+  --color-light-surface-container-high: #EDE2C9;
+  --color-light-surface-container-highest: #E4D6B8;
+  --color-light-on-surface: #241C10;
+  --color-light-on-surface-variant: #61533E;
+  --color-light-outline-variant: #DECFAf;
 
-  /* Tipografía original de NANTO */
+  /* Tipografía */
   --font-headline: "Crimson Pro", Georgia, serif;
   --font-title: "Commissioner", system-ui, sans-serif;
   --font-body: "Commissioner", system-ui, sans-serif;
@@ -51,48 +51,54 @@
   --font-mono: "Source Code Pro", ui-monospace, monospace;
 }
 
-/* Paleta propia: Nans (amatista editorial y noche de tinta) */
+/* Paleta Nans: versión blanca/beige y oscura centrada en amarillo y beige */
 html[data-palette="nans"] {
-  --color-accent-gold: #8E63F5;
+  --color-accent-gold: #DDA92B;
 
-  /* Modo claro Nans */
-  --color-light-primary: #6236E0;
+  /* Versión clara / blanca Nans */
+  --color-light-primary: #7F5700;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #E6DCFF;
-  --color-light-on-primary-container: #220B5E;
-  --color-light-secondary: #8F4F76;
-  --color-light-tertiary: #9E6B2B;
-  --color-light-background: #F7F3FC;
-  --color-light-surface: #F7F3FC;
-  --color-light-surface-dim: #E2D9EE;
-  --color-light-surface-container-low: #FCF9FF;
-  --color-light-surface-container: #EFE9F7;
-  --color-light-surface-container-high: #E6DDF2;
-  --color-light-surface-container-highest: #DDD2EC;
-  --color-light-on-surface: #21192E;
-  --color-light-on-surface-variant: #564B69;
-  --color-light-outline-variant: #CFC3E0;
+  --color-light-primary-container: #FDE9B4;
+  --color-light-on-primary-container: #241800;
+  --color-light-secondary: #8E6F3E;
+  --color-light-tertiary: #B38324;
+  --color-light-background: #FFFFFF;
+  --color-light-surface: #FFFDF8;
+  --color-light-surface-dim: #E8DEC8;
+  --color-light-surface-container-low: #FAF4E6;
+  --color-light-surface-container: #F3E9D2;
+  --color-light-surface-container-high: #EADFBF;
+  --color-light-surface-container-highest: #E1D2AE;
+  --color-light-on-surface: #231B0E;
+  --color-light-on-surface-variant: #5E503A;
+  --color-light-outline-variant: #DAC8A2;
 
-  /* Modo oscuro Nans */
-  --color-dark-primary: #C4A1FF;
-  --color-dark-on-primary: #2D1166;
-  --color-dark-primary-container: #49288C;
-  --color-dark-on-primary-container: #EFE5FF;
-  --color-dark-secondary: #E39AC4;
-  --color-dark-tertiary: #E5B567;
-  --color-dark-background: #0D0A14;
-  --color-dark-surface: #120E1C;
-  --color-dark-surface-dim: #09070F;
-  --color-dark-surface-container-low: #171224;
-  --color-dark-surface-container: #1D172E;
-  --color-dark-surface-container-high: #261E3B;
-  --color-dark-surface-container-highest: #30264A;
-  --color-dark-on-surface: #EFEAF7;
-  --color-dark-on-surface-variant: #C2B6D6;
-  --color-dark-outline-variant: #42365E;
+  /* Versión oscura Nans */
+  --color-dark-primary: #F0C95C;
+  --color-dark-on-primary: #291E03;
+  --color-dark-primary-container: #473409;
+  --color-dark-on-primary-container: #FFF4D4;
+  --color-dark-secondary: #D8C196;
+  --color-dark-tertiary: #F2DB9B;
+  --color-dark-background: #0D0B07;
+  --color-dark-surface: #13100B;
+  --color-dark-surface-dim: #080704;
+  --color-dark-surface-container-low: #18140E;
+  --color-dark-surface-container: #201B13;
+  --color-dark-surface-container-high: #292218;
+  --color-dark-surface-container-highest: #332B1E;
+  --color-dark-on-surface: #FAF5EA;
+  --color-dark-on-surface-variant: #D1C4A9;
+  --color-dark-outline-variant: #473C2B;
 }
 
 @layer base {
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
   html {
     color-scheme: light;
   }
@@ -101,8 +107,8 @@ html[data-palette="nans"] {
   }
   button:not(:disabled) {
     cursor: pointer;
+    touch-action: manipulation;
   }
-  /* Estilo limpio para la barra de progreso nativa en Inicio */
   progress.nanto-progress {
     appearance: none;
     height: 0.5rem;
@@ -127,12 +133,10 @@ html[data-palette="nans"] {
   }
 }
 
-/* Lomos verticales del glosario */
 .nanto-spine {
   writing-mode: vertical-rl;
 }
 
-/* Ocultar barra de desplazamiento en tiras horizontales táctiles */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

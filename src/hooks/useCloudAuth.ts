@@ -5,6 +5,7 @@ import {
   signOut,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   User,
 } from 'firebase/auth';
 import { NantoData } from '../types/nanto';
@@ -415,10 +416,28 @@ export function useCloudAuth(params: {
     formatSyncLabel,
     signInWithGoogle,
     signInWithEmail,
+    resetPassword,
     signOutUser,
     syncNow: () => runSyncNow(user, false),
     uploadLocalToCloud,
     useCloudSnapshot,
     toggleArchiveStatus,
   };
+  const resetPassword = useCallback(async (email: string) => {
+  if (!email.trim()) {
+    setAuthError('Escribe tu correo arriba primero.');
+    return;
+  }
+  setAuthBusy(true);
+  setAuthError(null);
+  try {
+    await sendPasswordResetEmail(auth, email.trim());
+    setAuthError('Te enviamos un enlace a tu correo para crear o cambiar tu contraseña.');
+  } catch {
+    setAuthError('No se pudo enviar el correo de recuperación.');
+  } finally {
+    setAuthBusy(false);
+  }
+}, []);
+
 }

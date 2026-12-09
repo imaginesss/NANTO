@@ -87,8 +87,6 @@ jobs:
 
           print("Iconos inyectados correctamente en mipmap-*")
           EOF
-
-
       - name: Compilar APK
         run: |
           cd android

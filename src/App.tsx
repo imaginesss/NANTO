@@ -234,8 +234,11 @@ export default function App() {
         theme={theme}
         localWorksCount={data.p.length}
         onToggleTheme={toggleTheme}
-        onSignIn={() => void cloudAuth.signInWithGoogle()}
-      />
+              onSignIn={() => void cloudAuth.signInWithGoogle()}
+      onEmailSignIn={(email, password, isRegister) =>
+        void cloudAuth.signInWithEmail(email, password, isRegister)
+      }
+    />
     );
   }
 

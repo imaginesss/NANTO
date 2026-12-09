@@ -3,6 +3,8 @@ import {
   onAuthStateChanged,
   signInWithPopup,
   signOut,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   User,
 } from 'firebase/auth';
 import { NantoData } from '../types/nanto';
@@ -377,6 +379,7 @@ export function useCloudAuth(params: {
     pendingMigration,
     formatSyncLabel,
     signInWithGoogle,
+    signInWithEmail,
     signOutUser,
     syncNow: () => runSyncNow(user, false),
     uploadLocalToCloud,

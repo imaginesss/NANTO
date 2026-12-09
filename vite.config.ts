@@ -5,9 +5,9 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(() => {
   return {
-    base: '/NANTO/',
+    base: '/',
     plugins: [
       react(),
       tailwindcss(),
@@ -25,13 +25,13 @@ export default defineConfig({
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: '/NANTO/',
+          id: '/',
           name: 'Nanto',
           short_name: 'Nanto',
           description:
             'Espacio de escritura creativa, biblioteca, personajes, universos, cronologías y mapas narrativos.',
-          start_url: '/NANTO/',
-          scope: '/NANTO/',
+          start_url: '/',
+          scope: '/',
           display: 'standalone',
           orientation: 'any',
           theme_color: '#000000',
@@ -39,19 +39,19 @@ export default defineConfig({
           lang: 'es',
           icons: [
             {
-              src: '/NANTO/pwa-192x192.png',
+              src: '/pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/NANTO/pwa-512x512.png',
+              src: '/pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-             src: '/NANTO/pwa-maskable-512x512.png',
+              src: '/pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -62,7 +62,7 @@ export default defineConfig({
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
           globIgnores: ['**/assets/aistudio/**'],
-          navigateFallback: '/NANTO/index.html',
+          navigateFallback: '/index.html',
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -110,6 +110,8 @@ export default defineConfig({
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

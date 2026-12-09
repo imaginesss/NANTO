@@ -4,13 +4,21 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, CloudUpload, DownloadCloud, RotateCcw } from 'lucide-react';
+import {
+  BookOpen,
+  CloudUpload,
+  DownloadCloud,
+  RotateCcw,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useNantoStore } from './hooks/useNantoStore';
 import { useCloudAuth } from './hooks/useCloudAuth';
 import { EditorTab, SECTION_LABELS, SectionId } from './types/nanto';
 import { Sidebar } from './components/Sidebar';
 import { MobileNav } from './components/MobileNav';
 import { NewProjectModal } from './components/NewProjectModal';
+import { QuickGuideModal } from './components/QuickGuideModal';
 import { AuthGate } from './components/AuthGate';
 import { OfflineIndicator, useOnlineStatus } from './components/PWAControls';
 import { HomeSection } from './components/sections/HomeSection';
@@ -37,6 +45,7 @@ export type ThemeModePreference = 'system' | 'light' | 'dark';
 
 const PALETTE_STORAGE_KEY = 'nanto_palette_theme';
 const MODE_PREF_STORAGE_KEY = 'nanto_theme_mode_pref';
+const GUIDE_BANNER_DISMISSED_KEY = 'nanto_guide_banner_dismissed';
 
 export default function App() {
   const {
@@ -81,6 +90,17 @@ export default function App() {
       return theme;
     }
   });
+
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideBannerDismissed, setGuideBannerDismissed] = useState<boolean>(
+    () => {
+      try {
+        return localStorage.getItem(GUIDE_BANNER_DISMISSED_KEY) === '1';
+      } catch {
+        return false;
+      }
+    }
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute('data-palette', palette);
@@ -181,11 +201,21 @@ export default function App() {
       if (e.key === 'Escape') {
         setNewProjectOpen(false);
         setMoreMenuOpen(false);
+        setGuideOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  const handleDismissGuideBanner = () => {
+    setGuideBannerDismissed(true);
+    try {
+      localStorage.setItem(GUIDE_BANNER_DISMISSED_KEY, '1');
+    } catch {
+      // ignora errores de almacenamiento local
+    }
+  };
 
   const handleCreateProject = (title: string, kind: string) => {
     createProject(title, kind);
@@ -306,7 +336,6 @@ export default function App() {
       />
     );
   }
-
   return (
     <div className="min-h-screen flex bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface transition-colors">
       {/* Barra lateral de escritorio */}
@@ -445,20 +474,72 @@ export default function App() {
         {/* Contenido activo */}
         <main className="flex-1 px-4 sm:px-6 lg:px-10 pt-6 pb-28 lg:pb-12">
           {activeSection === 'inicio' && (
-            <HomeSection
-              todayWords={todayWords}
-              goal={data.goal || 500}
-              streakDays={streakDays}
-              currentProject={currentProject}
-              currentChapter={currentChapter}
-              currentChapterIndex={data.ch}
-              notes={data.x.planificacion}
-              onCycleGoal={cycleGoal}
-              onContinueChapter={() => handleOpenProject(data.cur, data.ch)}
-              onOpenNewProject={() => setNewProjectOpen(true)}
-              onQuickAddNote={handleQuickAddNote}
-              onOpenPlanning={() => navigate('planificacion')}
-            />
+            <>
+              <div className="max-w-5xl w-full mx-auto mb-5">
+                {!guideBannerDismissed ? (
+                  <div className="rounded-2xl border border-accent-gold/50 bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="w-9 h-9 rounded-xl bg-accent-gold text-light-on-primary-container inline-flex items-center justify-center shrink-0 mt-0.5">
+                        <Sparkles className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                          ¿Es tu primera vez en NANTO?
+                        </p>
+                        <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                          Revisa la guía rápida paso a paso o explora cada sección
+                          por tu cuenta cuando quieras.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setGuideOpen(true)}
+                        className="px-3.5 py-1.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium hover:opacity-90"
+                      >
+                        Abrir guía
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Ocultar aviso de guía"
+                        onClick={handleDismissGuideBanner}
+                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setGuideOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      Guía rápida
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <HomeSection
+                todayWords={todayWords}
+                goal={data.goal || 500}
+                streakDays={streakDays}
+                currentProject={currentProject}
+                currentChapter={currentChapter}
+                currentChapterIndex={data.ch}
+                notes={data.x.planificacion}
+                onCycleGoal={cycleGoal}
+                onContinueChapter={() => handleOpenProject(data.cur, data.ch)}
+                onOpenNewProject={() => setNewProjectOpen(true)}
+                onQuickAddNote={handleQuickAddNote}
+                onOpenPlanning={() => navigate('planificacion')}
+              />
+            </>
           )}
 
           {activeSection === 'biblioteca' && (
@@ -661,6 +742,13 @@ export default function App() {
         open={newProjectOpen}
         onClose={() => setNewProjectOpen(false)}
         onCreate={handleCreateProject}
+      />
+
+      {/* Guía rápida de inicio por diapositivas y secciones */}
+      <QuickGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onNavigateSection={navigate}
       />
     </div>
   );

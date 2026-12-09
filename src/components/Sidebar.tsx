@@ -9,14 +9,12 @@ import {
   Home,
   Library,
   LogIn,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   RefreshCw,
   Settings,
   Sparkles,
-  Sun,
   User,
   Users,
 } from 'lucide-react';
@@ -61,7 +59,6 @@ const NAV_ITEMS: Array<{
 export const Sidebar: React.FC<SidebarProps> = ({
   activeSection,
   collapsed,
-  theme,
   profile,
   saveStatus,
   isSignedIn,
@@ -72,7 +69,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSyncNow,
   onNavigate,
   onToggleCollapse,
-  onToggleTheme,
   onOpenNewProject,
 }) => {
   const displayName = profile?.name?.trim() || 'Tu perfil';
@@ -167,7 +163,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </nav>
 
-      {/* Pie: instalar PWA, sincronización real, tema y cuenta */}
+      {/* Pie: instalar PWA, sincronización real y cuenta */}
       <div className="p-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-2">
         {!collapsed && <PWAInstallButton compact />}
 
@@ -188,34 +184,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
             </div>
           )}
-          <div className="flex items-center gap-0.5 shrink-0">
-            {isSignedIn && isOnline && !collapsed && (
-              <button
-                type="button"
-                onClick={onSyncNow}
-                aria-label="Sincronizar ahora"
-                title="Sincronizar ahora con la nube"
-                className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
-            )}
+          {isSignedIn && isOnline && !collapsed && (
             <button
               type="button"
-              onClick={onToggleTheme}
-              aria-label={
-                theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'
-              }
-              title={theme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
-              className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors shrink-0"
+              onClick={onSyncNow}
+              aria-label="Sincronizar ahora"
+              title="Sincronizar ahora con la nube"
+              className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors shrink-0"
             >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
+              <RefreshCw className="w-3.5 h-3.5" />
             </button>
-          </div>
+          )}
         </div>
 
         {!isSignedIn && !collapsed && (

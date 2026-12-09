@@ -308,7 +308,42 @@ export function useCloudAuth(params: {
       setAuthBusy(false);
     }
   }, []);
-
+  const signInWithEmail = useCallback(
+    async (email: string, password: string, isRegister: boolean) => {
+      setAuthBusy(true);
+      setAuthError(null);
+      try {
+        if (isRegister) {
+          await createUserWithEmailAndPassword(auth, email, password);
+        } else {
+          await signInWithEmailAndPassword(auth, email, password);
+        }
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        if (code === 'auth/email-already-in-use') {
+          setAuthError('Ese correo ya está registrado.');
+        } else if (code === 'auth/weak-password') {
+          setAuthError('La contraseña debe tener al menos 6 caracteres.');
+        } else if (
+          code === 'auth/invalid-credential' ||
+          code === 'auth/wrong-password' ||
+          code === 'auth/user-not-found'
+        ) {
+          setAuthError('Correo o contraseña incorrectos.');
+        } else if (code === 'auth/invalid-email') {
+          setAuthError('El formato del correo no es válido.');
+        } else {
+          setAuthError('No se pudo autenticar con correo y contraseña.');
+        }
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    []
+  );
   const signOutUser = useCallback(async () => {
     setAuthBusy(true);
     setAuthError(null);

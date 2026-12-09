@@ -51,6 +51,47 @@
   --font-mono: "Source Code Pro", ui-monospace, monospace;
 }
 
+/* Paleta temática: Nans (lavanda / morado suave estilo Minou) */
+html[data-palette="nans"] {
+  --color-accent-gold: #7850A8;
+
+  /* Modo claro Nans */
+  --color-light-primary: #6D489E;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #E7D8FA;
+  --color-light-on-primary-container: #261242;
+  --color-light-secondary: #655975;
+  --color-light-tertiary: #84516E;
+  --color-light-background: #F6F0FA;
+  --color-light-surface: #F6F0FA;
+  --color-light-surface-dim: #E0D6EA;
+  --color-light-surface-container-low: #FBF8FE;
+  --color-light-surface-container: #EFE7F6;
+  --color-light-surface-container-high: #E7DDF0;
+  --color-light-surface-container-highest: #DFD3EA;
+  --color-light-on-surface: #231D2B;
+  --color-light-on-surface-variant: #5A4E69;
+  --color-light-outline-variant: #D5C8E3;
+
+  /* Modo oscuro Nans */
+  --color-dark-primary: #D5BAFF;
+  --color-dark-on-primary: #391B65;
+  --color-dark-primary-container: #51327D;
+  --color-dark-on-primary-container: #EEDCFF;
+  --color-dark-secondary: #CFC1DF;
+  --color-dark-tertiary: #F2B7D4;
+  --color-dark-background: #14101B;
+  --color-dark-surface: #181321;
+  --color-dark-surface-dim: #100C16;
+  --color-dark-surface-container-low: #1F1929;
+  --color-dark-surface-container: #251F30;
+  --color-dark-surface-container-high: #30293D;
+  --color-dark-surface-container-highest: #3B3349;
+  --color-dark-on-surface: #EAE1F4;
+  --color-dark-on-surface-variant: #CCC0D9;
+  --color-dark-outline-variant: #4A4059;
+}
+
 @layer base {
   html {
     color-scheme: light;

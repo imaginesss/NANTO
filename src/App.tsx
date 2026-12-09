@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, CloudUpload, DownloadCloud, Moon, RotateCcw, Sun } from 'lucide-react';
+import { BookOpen, CloudUpload, DownloadCloud, RotateCcw } from 'lucide-react';
 import { useNantoStore } from './hooks/useNantoStore';
 import { useCloudAuth } from './hooks/useCloudAuth';
 import { EditorTab, SECTION_LABELS, SectionId } from './types/nanto';
@@ -32,6 +32,12 @@ import {
   SettingsSection,
 } from './components/sections/SecondarySections';
 
+export type PaletteId = 'nans' | 'nanto';
+export type ThemeModePreference = 'system' | 'light' | 'dark';
+
+const PALETTE_STORAGE_KEY = 'nanto_palette_theme';
+const MODE_PREF_STORAGE_KEY = 'nanto_theme_mode_pref';
+
 export default function App() {
   const {
     data,
@@ -53,6 +59,48 @@ export default function App() {
     replaceAllData,
     resetAllData,
   } = useNantoStore();
+
+  const [palette, setPalette] = useState<PaletteId>(() => {
+    const saved = localStorage.getItem(PALETTE_STORAGE_KEY);
+    return saved === 'nanto' ? 'nanto' : 'nans';
+  });
+
+  const [themeModePref, setThemeModePref] = useState<ThemeModePreference>(() => {
+    const saved = localStorage.getItem(MODE_PREF_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark' || saved === 'system') {
+      return saved;
+    }
+    return theme;
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-palette', palette);
+    localStorage.setItem(PALETTE_STORAGE_KEY, palette);
+  }, [palette]);
+
+  useEffect(() => {
+    localStorage.setItem(MODE_PREF_STORAGE_KEY, themeModePref);
+    const applyDesiredTheme = () => {
+      const targetTheme: 'light' | 'dark' =
+        themeModePref === 'system'
+          ? window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+          : themeModePref;
+      if (theme !== targetTheme) {
+        toggleTheme();
+      }
+    };
+
+    applyDesiredTheme();
+
+    if (themeModePref === 'system') {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const listener = () => applyDesiredTheme();
+      mq.addEventListener('change', listener);
+      return () => mq.removeEventListener('change', listener);
+    }
+  }, [themeModePref, theme, toggleTheme]);
 
   const isOnline = useOnlineStatus();
   const cloudAuth = useCloudAuth({
@@ -234,16 +282,17 @@ export default function App() {
         theme={theme}
         localWorksCount={data.p.length}
         onToggleTheme={toggleTheme}
-                    onSignIn={() => void cloudAuth.signInWithGoogle()}
-      onEmailSignIn={(email, password, isRegister) =>
-        void cloudAuth.signInWithEmail(email, password, isRegister)
-      }
-      onResetPassword={(email) => void cloudAuth.resetPassword(email)}
-    />
+        onSignIn={() => void cloudAuth.signInWithGoogle()}
+        onEmailSignIn={(email, password, isRegister) =>
+          void cloudAuth.signInWithEmail(email, password, isRegister)
+        }
+        onResetPassword={(email) => void cloudAuth.resetPassword(email)}
+      />
     );
   }
+
   return (
-    <div className="min-h-screen flex bg-light-background dark:bg-black text-light-on-surface dark:text-dark-on-surface">
+    <div className="min-h-screen flex bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface transition-colors">
       {/* Barra lateral de escritorio */}
       <Sidebar
         activeSection={activeSection}
@@ -259,14 +308,16 @@ export default function App() {
         onSyncNow={() => void cloudAuth.syncNow()}
         onNavigate={navigate}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-        onToggleTheme={toggleTheme}
+        onToggleTheme={() =>
+          setThemeModePref(theme === 'dark' ? 'light' : 'dark')
+        }
         onOpenNewProject={() => setNewProjectOpen(true)}
       />
 
       {/* Columna principal */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Cabecera móvil minimalista */}
-        <header className="lg:hidden sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-background/95 dark:bg-black/95 backdrop-blur">
+        {/* Cabecera móvil minimalista (sin botón de tema en inicio) */}
+        <header className="lg:hidden sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-background/95 dark:bg-dark-background/95 backdrop-blur">
           <button
             type="button"
             onClick={() => navigate('inicio')}
@@ -283,21 +334,6 @@ export default function App() {
           <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant truncate px-2">
             {SECTION_LABELS[activeSection]}
           </span>
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={
-              theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'
-            }
-            className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0"
-          >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4" />
-            ) : (
-              <Moon className="w-4 h-4" />
-            )}
-          </button>
         </header>
 
         {/* Indicador de modo sin conexión */}
@@ -576,9 +612,13 @@ export default function App() {
           {activeSection === 'configuracion' && (
             <SettingsSection
               theme={theme}
+              themeModePref={themeModePref}
+              palette={palette}
               goal={data.goal || 500}
               data={data}
               cloud={cloudUI}
+              onChangeThemeModePref={setThemeModePref}
+              onChangePalette={setPalette}
               onToggleTheme={toggleTheme}
               onSetGoal={setGoal}
               onResetAll={resetAllData}

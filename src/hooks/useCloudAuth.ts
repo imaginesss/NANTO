@@ -403,7 +403,22 @@ export function useCloudAuth(params: {
     },
     [user, runSyncNow]
   );
-
+const resetPassword = useCallback(async (email: string) => {
+  if (!email.trim()) {
+    setAuthError('Escribe tu correo arriba primero.');
+    return;
+  }
+  setAuthBusy(true);
+  setAuthError(null);
+  try {
+    await sendPasswordResetEmail(auth, email.trim());
+    setAuthError('Te enviamos un enlace a tu correo para crear o cambiar tu contraseña.');
+  } catch {
+    setAuthError('No se pudo enviar el correo de recuperación.');
+  } finally {
+    setAuthBusy(false);
+  }
+}, []);
   return {
     user,
     authReady,
@@ -423,21 +438,6 @@ export function useCloudAuth(params: {
     useCloudSnapshot,
     toggleArchiveStatus,
   };
-  const resetPassword = useCallback(async (email: string) => {
-  if (!email.trim()) {
-    setAuthError('Escribe tu correo arriba primero.');
-    return;
-  }
-  setAuthBusy(true);
-  setAuthError(null);
-  try {
-    await sendPasswordResetEmail(auth, email.trim());
-    setAuthError('Te enviamos un enlace a tu correo para crear o cambiar tu contraseña.');
-  } catch {
-    setAuthError('No se pudo enviar el correo de recuperación.');
-  } finally {
-    setAuthBusy(false);
-  }
-}, []);
+  
 
 }

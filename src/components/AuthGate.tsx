@@ -178,14 +178,6 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       ? '¿Ya tienes cuenta? Inicia sesión'
       : '¿No tienes cuenta? Regístrate con correo'}
   </button>
-</form>
-<form
-  onSubmit={(e) => {
-    e.preventDefault();
-    onEmailSignIn(email.trim(), password, isRegister);
-  }}
-  className="mt-4 space-y-2.5 text-left"
->
   <input
     type="email"
     required
@@ -219,14 +211,6 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       ? '¿Ya tienes cuenta? Inicia sesión'
       : '¿No tienes cuenta? Regístrate con correo'}
   </button>
-</form>
-<form
-  onSubmit={(e) => {
-    e.preventDefault();
-    onEmailSignIn(email.trim(), password, isRegister);
-  }}
-  className="mt-4 space-y-2.5 text-left"
->
   <input
     type="email"
     required

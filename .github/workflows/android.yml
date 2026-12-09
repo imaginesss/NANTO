@@ -47,6 +47,47 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+                - name: Inyectar icono en Android
+        run: |
+          python3 - <<'EOF'
+          import os
+          import shutil
+          from PIL import Image
+
+          src_icon = "public/icon.png"
+          res_dir = "android/app/src/main/res"
+
+          if not os.path.exists(src_icon):
+              raise FileNotFoundError(f"No se encontro la imagen en {src_icon}")
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+
+          with Image.open(src_icon) as img:
+              img = img.convert("RGBA")
+              for folder, px in sizes.items():
+                  target_folder = os.path.join(res_dir, folder)
+                  os.makedirs(target_folder, exist_ok=True)
+                  resized = img.resize((px, px), Image.Resampling.LANCZOS)
+                  for filename in ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"):
+                      resized.save(os.path.join(target_folder, filename))
+
+          # Elimina xml adaptativos si existieran para que Android use directo los PNG generados
+          for xml_path in (
+              os.path.join(res_dir, "mipmap-anydpi-v26", "ic_launcher.xml"),
+              os.path.join(res_dir, "mipmap-anydpi-v26", "ic_launcher_round.xml"),
+          ):
+              if os.path.exists(xml_path):
+                  os.remove(xml_path)
+
+          print("Iconos inyectados correctamente en mipmap-*")
+          EOF
+
 
       - name: Compilar APK
         run: |

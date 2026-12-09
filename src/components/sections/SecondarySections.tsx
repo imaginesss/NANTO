@@ -2,12 +2,17 @@ import React, { useState } from 'react';
 import {
   Archive,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
   Cloud,
+  Contrast,
   Download,
   LogIn,
   LogOut,
+  Moon,
   RefreshCw,
   RotateCcw,
+  Sun,
 } from 'lucide-react';
 import {
   Chapter,
@@ -24,6 +29,7 @@ import {
   INACTIVITY_ARCHIVE_DAYS,
 } from '../../lib/cloudSync';
 import { FIREBASE_UPGRADE_URL } from '../../lib/firebase';
+import { PaletteId, ThemeModePreference } from '../../App';
 import { PWAInstallButton } from '../PWAControls';
 import { ReviewReadOnlyView } from './EditorSubViews';
 
@@ -598,25 +604,45 @@ export const ProfileSection: React.FC<{
   );
 };
 
+const PALETTES: { id: PaletteId; label: string; tagline: string }[] = [
+  { id: 'nans', label: 'Nans', tagline: 'Lavanda suave y tinta violeta' },
+  { id: 'nanto', label: 'NANTO', tagline: 'Papel clásico y dorado editorial' },
+];
+
 /* ---------- 10. CONFIGURACIÓN ---------- */
 export const SettingsSection: React.FC<{
   theme: 'dark' | 'light';
+  themeModePref: ThemeModePreference;
+  palette: PaletteId;
   goal: number;
   data: NantoData;
   cloud: CloudUIProps;
+  onChangeThemeModePref: (pref: ThemeModePreference) => void;
+  onChangePalette: (palette: PaletteId) => void;
   onToggleTheme: () => void;
   onSetGoal: (goal: number) => void;
   onResetAll: () => void;
 }> = ({
-  theme,
+  themeModePref,
+  palette,
   goal,
   data,
   cloud,
-  onToggleTheme,
+  onChangeThemeModePref,
+  onChangePalette,
   onSetGoal,
   onResetAll,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const currentPaletteIdx = PALETTES.findIndex((p) => p.id === palette);
+  const currentPaletteMeta = PALETTES[currentPaletteIdx] || PALETTES[0];
+
+  const cyclePalette = (dir: -1 | 1) => {
+    const nextIdx =
+      (currentPaletteIdx + dir + PALETTES.length) % PALETTES.length;
+    onChangePalette(PALETTES[nextIdx].id);
+  };
 
   const handleDownloadJson = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], {
@@ -651,8 +677,146 @@ export const SettingsSection: React.FC<{
   return (
     <div className="max-w-3xl w-full mx-auto flex flex-col gap-5">
       <h1 className="font-headline text-3xl sm:text-4xl font-medium">
-        Configuración
+        Ajustes
       </h1>
+
+      {/* Apariencia estilo Minou */}
+      <section className="flex flex-col gap-3.5">
+        <h2 className="font-title text-base font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Apariencia
+        </h2>
+
+        {/* Selector segmentado de 3 modos: Sistema / Claro / Oscuro */}
+        <div
+          role="group"
+          aria-label="Modo de brillo"
+          className="grid grid-cols-3 p-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant"
+        >
+          {(
+            [
+              { id: 'system', label: 'Sistema', Icon: Contrast },
+              { id: 'light', label: 'Claro', Icon: Sun },
+              { id: 'dark', label: 'Oscuro', Icon: Moon },
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const active = themeModePref === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-label={label}
+                aria-pressed={active}
+                onClick={() => onChangeThemeModePref(id)}
+                className={`h-11 rounded-full flex items-center justify-center transition-all ${
+                  active
+                    ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm'
+                    : 'text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high/60 dark:hover:bg-dark-surface-container-high/60'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Selector de paleta tipo píldora: < Nans > */}
+        <div className="h-12 px-3 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-between shadow-sm">
+          <button
+            type="button"
+            aria-label="Tema anterior"
+            onClick={() => cyclePalette(-1)}
+            className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+
+          <span className="font-title text-sm sm:text-base font-medium tracking-wide">
+            {currentPaletteMeta.label}
+          </span>
+
+          <button
+            type="button"
+            aria-label="Siguiente tema"
+            onClick={() => cyclePalette(1)}
+            className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Tarjeta central de vista previa del tema */}
+        <div className="flex flex-col items-center justify-center py-2">
+          <div className="w-40 h-44 rounded-3xl bg-light-primary-container/65 dark:bg-dark-primary-container/35 border border-light-outline-variant dark:border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-4 shadow-sm transition-colors">
+            {palette === 'nans' ? (
+              <svg
+                viewBox="0 0 120 130"
+                className="w-24 h-24"
+                aria-hidden="true"
+              >
+                {/* Orejas */}
+                <path
+                  d="M34 42 C24 20, 44 16, 48 34 Z"
+                  fill="#4A2E70"
+                  stroke="#3A215A"
+                  strokeWidth="3"
+                />
+                <path
+                  d="M86 42 C96 20, 76 16, 72 34 Z"
+                  fill="#4A2E70"
+                  stroke="#3A215A"
+                  strokeWidth="3"
+                />
+                {/* Cabeza / crema */}
+                <path
+                  d="M30 50 Q30 28 60 28 Q90 28 90 50 L86 58 L34 58 Z"
+                  fill="#FBF7FF"
+                  stroke="#5B3B85"
+                  strokeWidth="3.5"
+                />
+                {/* Ojos */}
+                <circle cx="47" cy="45" r="7" fill="#CDB4F3" stroke="#5B3B85" strokeWidth="2.5" />
+                <circle cx="73" cy="45" r="7" fill="#CDB4F3" stroke="#5B3B85" strokeWidth="2.5" />
+                <circle cx="45" cy="43" r="2" fill="#FFFFFF" />
+                <circle cx="71" cy="43" r="2" fill="#FFFFFF" />
+                {/* Vaso */}
+                <path
+                  d="M35 58 L85 58 L80 112 Q79 118 72 118 L48 118 Q41 118 40 112 Z"
+                  fill="#E8D8FC"
+                  stroke="#5B3B85"
+                  strokeWidth="3.5"
+                />
+                <path
+                  d="M41 72 L79 72 L76 108 Q75 112 70 112 L50 112 Q45 112 44 108 Z"
+                  fill="#C49FF2"
+                />
+              </svg>
+            ) : (
+              <svg
+                viewBox="0 0 120 130"
+                className="w-24 h-24"
+                aria-hidden="true"
+              >
+                <rect
+                  x="28"
+                  y="24"
+                  width="64"
+                  height="82"
+                  rx="10"
+                  fill="#F5E183"
+                  stroke="#6C5E0A"
+                  strokeWidth="3.5"
+                />
+                <line x1="42" y1="46" x2="78" y2="46" stroke="#6C5E0A" strokeWidth="3" strokeLinecap="round" />
+                <line x1="42" y1="60" x2="74" y2="60" stroke="#6C5E0A" strokeWidth="3" strokeLinecap="round" />
+                <line x1="42" y1="74" x2="66" y2="74" stroke="#6C5E0A" strokeWidth="3" strokeLinecap="round" />
+              </svg>
+            )}
+            <span className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant text-center leading-tight">
+              {currentPaletteMeta.tagline}
+            </span>
+          </div>
+        </div>
+      </section>
 
       {/* Cuenta y sincronización en la nube (Firebase) */}
       <section className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-4">
@@ -738,25 +902,6 @@ export const SettingsSection: React.FC<{
           </p>
         </div>
         <PWAInstallButton alwaysShow />
-      </section>
-
-      {/* Apariencia y tema */}
-      <section className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex items-center justify-between gap-4">
-        <div>
-          <h2 className="font-title text-base font-semibold">
-            Apariencia y tema
-          </h2>
-          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Alterna entre el tema oscuro principal y el tema claro.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="px-4 py-2 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-medium whitespace-nowrap shrink-0"
-        >
-          {theme === 'dark' ? 'Tema oscuro' : 'Tema claro'}
-        </button>
       </section>
 
       {/* Meta diaria */}

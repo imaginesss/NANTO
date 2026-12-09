@@ -2,46 +2,46 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Acento oficial e indicadores */
-  --color-accent-gold: #D4A838;
+  /* Acento oficial en amarillo cálido */
+  --color-accent-gold: #E0B22B;
   --color-success: #22C55E;
   --color-warning: #EAB308;
 
-  /* Paleta oscura oficial (beige oscuro, crema y amarillo cálido) */
-  --color-dark-primary: #E8C468;
-  --color-dark-on-primary: #2B2004;
-  --color-dark-primary-container: #4A370B;
-  --color-dark-on-primary-container: #FFF3CF;
-  --color-dark-secondary: #D4BE92;
-  --color-dark-tertiary: #EBD8AE;
-  --color-dark-background: #0F0D09;
-  --color-dark-surface: #15120D;
-  --color-dark-surface-dim: #0A0806;
-  --color-dark-surface-container-low: #1A1610;
-  --color-dark-surface-container: #221C14;
-  --color-dark-surface-container-high: #2B241A;
-  --color-dark-surface-container-highest: #362D21;
-  --color-dark-on-surface: #F7F2E6;
-  --color-dark-on-surface-variant: #CFC3AC;
-  --color-dark-outline-variant: #4A3F2E;
+  /* Versión oscura (beige oscuro, arena y amarillo mantequilla) */
+  --color-dark-primary: #F2CC59;
+  --color-dark-on-primary: #2B1F03;
+  --color-dark-primary-container: #473509;
+  --color-dark-on-primary-container: #FFF5D6;
+  --color-dark-secondary: #D9C398;
+  --color-dark-tertiary: #F5E1A8;
+  --color-dark-background: #0D0B07;
+  --color-dark-surface: #14110C;
+  --color-dark-surface-dim: #080704;
+  --color-dark-surface-container-low: #18140E;
+  --color-dark-surface-container: #211B13;
+  --color-dark-surface-container-high: #2A2318;
+  --color-dark-surface-container-highest: #342B1E;
+  --color-dark-on-surface: #FAF5EA;
+  --color-dark-on-surface-variant: #D4C7AC;
+  --color-dark-outline-variant: #463B2A;
 
-  /* Paleta clara oficial (blanco cálido, beige y amarillo) */
-  --color-light-primary: #8C6200;
+  /* Versión clara / blanca (blanco puro, beige crema y amarillo suave) */
+  --color-light-primary: #7E5600;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #FCECC2;
-  --color-light-on-primary-container: #291C00;
-  --color-light-secondary: #8A6D3B;
-  --color-light-tertiary: #A67C2E;
-  --color-light-background: #FFFDF9;
-  --color-light-surface: #FFFFFF;
+  --color-light-primary-container: #FDEAA9;
+  --color-light-on-primary-container: #241700;
+  --color-light-secondary: #8C6D3B;
+  --color-light-tertiary: #B58622;
+  --color-light-background: #FFFFFF;
+  --color-light-surface: #FFFDF8;
   --color-light-surface-dim: #EAE0CA;
-  --color-light-surface-container-low: #FCF8EF;
-  --color-light-surface-container: #F5ECD8;
-  --color-light-surface-container-high: #EDE2C9;
-  --color-light-surface-container-highest: #E4D6B8;
-  --color-light-on-surface: #241C10;
-  --color-light-on-surface-variant: #61533E;
-  --color-light-outline-variant: #DECFAf;
+  --color-light-surface-container-low: #FAF5E8;
+  --color-light-surface-container: #F3E9D2;
+  --color-light-surface-container-high: #EBE0C5;
+  --color-light-surface-container-highest: #E2D4B4;
+  --color-light-on-surface: #221A0D;
+  --color-light-on-surface-variant: #5E5039;
+  --color-light-outline-variant: #DECBA4;
 
   /* Tipografía */
   --font-headline: "Crimson Pro", Georgia, serif;
@@ -51,82 +51,96 @@
   --font-mono: "Source Code Pro", ui-monospace, monospace;
 }
 
-/* Paleta Nans: versión blanca/beige y oscura centrada en amarillo y beige */
+/* Paleta Nans: amarillo, beige y blanco en versión clara y oscura */
 html[data-palette="nans"] {
-  --color-accent-gold: #DDA92B;
+  --color-accent-gold: #E5B62E;
 
-  /* Versión clara / blanca Nans */
-  --color-light-primary: #7F5700;
+  --color-light-primary: #7A5300;
   --color-light-on-primary: #FFFFFF;
-  --color-light-primary-container: #FDE9B4;
-  --color-light-on-primary-container: #241800;
-  --color-light-secondary: #8E6F3E;
-  --color-light-tertiary: #B38324;
+  --color-light-primary-container: #FFECAF;
+  --color-light-on-primary-container: #211500;
+  --color-light-secondary: #94743E;
+  --color-light-tertiary: #BA8921;
   --color-light-background: #FFFFFF;
-  --color-light-surface: #FFFDF8;
-  --color-light-surface-dim: #E8DEC8;
-  --color-light-surface-container-low: #FAF4E6;
-  --color-light-surface-container: #F3E9D2;
-  --color-light-surface-container-high: #EADFBF;
-  --color-light-surface-container-highest: #E1D2AE;
-  --color-light-on-surface: #231B0E;
-  --color-light-on-surface-variant: #5E503A;
-  --color-light-outline-variant: #DAC8A2;
+  --color-light-surface: #FFFDF9;
+  --color-light-surface-dim: #ECE2CC;
+  --color-light-surface-container-low: #FBF6EA;
+  --color-light-surface-container: #F4EAD4;
+  --color-light-surface-container-high: #ECE0C5;
+  --color-light-surface-container-highest: #E3D4B3;
+  --color-light-on-surface: #21190C;
+  --color-light-on-surface-variant: #5C4E37;
+  --color-light-outline-variant: #DFCCA5;
 
-  /* Versión oscura Nans */
-  --color-dark-primary: #F0C95C;
-  --color-dark-on-primary: #291E03;
-  --color-dark-primary-container: #473409;
-  --color-dark-on-primary-container: #FFF4D4;
-  --color-dark-secondary: #D8C196;
-  --color-dark-tertiary: #F2DB9B;
-  --color-dark-background: #0D0B07;
-  --color-dark-surface: #13100B;
-  --color-dark-surface-dim: #080704;
-  --color-dark-surface-container-low: #18140E;
-  --color-dark-surface-container: #201B13;
-  --color-dark-surface-container-high: #292218;
-  --color-dark-surface-container-highest: #332B1E;
-  --color-dark-on-surface: #FAF5EA;
-  --color-dark-on-surface-variant: #D1C4A9;
-  --color-dark-outline-variant: #473C2B;
+  --color-dark-primary: #F5D061;
+  --color-dark-on-primary: #2A1E02;
+  --color-dark-primary-container: #4A3709;
+  --color-dark-on-primary-container: #FFF6DA;
+  --color-dark-secondary: #DEC89E;
+  --color-dark-tertiary: #F7E4AD;
+  --color-dark-background: #0C0A06;
+  --color-dark-surface: #13100A;
+  --color-dark-surface-dim: #070603;
+  --color-dark-surface-container-low: #18140D;
+  --color-dark-surface-container: #211B12;
+  --color-dark-surface-container-high: #2A2217;
+  --color-dark-surface-container-highest: #342B1D;
+  --color-dark-on-surface: #FBF6EC;
+  --color-dark-on-surface-variant: #D6C9AE;
+  --color-dark-outline-variant: #483D2B;
 }
 
 @layer base {
   html,
   body,
   #root {
-    max-width: 100%;
+    width: 100%;
+    max-width: 100vw;
     overflow-x: hidden;
   }
+
   html {
     color-scheme: light;
   }
+
   html.dark {
     color-scheme: dark;
   }
+
   button:not(:disabled) {
     cursor: pointer;
     touch-action: manipulation;
   }
+
+  /* Tarjetas limpias sin sobrecarga visual */
+  section,
+  article {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   progress.nanto-progress {
     appearance: none;
     height: 0.5rem;
     border-radius: 9999px;
     overflow: hidden;
   }
+
   progress.nanto-progress::-webkit-progress-bar {
     background-color: var(--color-light-surface-container-highest);
     border-radius: 9999px;
   }
+
   html.dark progress.nanto-progress::-webkit-progress-bar {
     background-color: var(--color-dark-surface-container-highest);
   }
+
   progress.nanto-progress::-webkit-progress-value {
     background-color: var(--color-accent-gold);
     border-radius: 9999px;
-    transition: width 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition: width 180ms ease-out;
   }
+
   progress.nanto-progress::-moz-progress-bar {
     background-color: var(--color-accent-gold);
     border-radius: 9999px;
@@ -140,6 +154,7 @@ html[data-palette="nans"] {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

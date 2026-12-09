@@ -233,6 +233,7 @@ export function useNantoStore() {
   return {
     data,
     theme,
+    setTheme,
     toggleTheme,
     saveStatus,
     totalWords,

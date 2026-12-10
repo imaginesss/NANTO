@@ -296,7 +296,10 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     const y = rect
       ? Math.max(
           0,
-          Math.min(Math.max(0, rect.height - 60), window.innerHeight / 3 - rect.top)
+          Math.min(
+            Math.max(0, rect.height - 60),
+            window.innerHeight / 3 - rect.top
+          )
         )
       : 20;
     updateChapter({
@@ -440,7 +443,15 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [tab, undoStack.length, redoStack.length, activeBlockIdx, blocks, draftIdx, draftText]);
+  }, [
+    tab,
+    undoStack.length,
+    redoStack.length,
+    activeBlockIdx,
+    blocks,
+    draftIdx,
+    draftText,
+  ]);
 
   const handleMoveBlock = (dir: -1 | 1) => {
     const currentBlocks = getCurrentBlocksWithDraft();
@@ -514,7 +525,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       ref={editorAreaRef}
       className="max-w-4xl w-full mx-auto flex flex-col gap-5"
     >
-      {/* Botón superior Menú de la obra + selector de modo */}
+      {/* Cabecera superior limpia con botón de salida claro */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -523,12 +534,12 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               flushDraft();
               onChangeTab(tab === 'Menú' ? 'Escribir' : 'Menú');
             }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-sm font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-accent-gold"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low text-sm font-medium hover:border-accent-gold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-accent-gold"
           >
             {tab === 'Menú' ? (
               <>
                 <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
-                <span>Volver a escribir</span>
+                <span>Salir del menú</span>
               </>
             ) : (
               <>
@@ -550,10 +561,10 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
           <button
             type="button"
             onClick={() => onChangeTab('Escribir')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-accent-gold/18 text-light-primary dark:text-dark-primary hover:bg-accent-gold hover:text-light-on-primary-container text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
           >
             <PenLine className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>Escribir</span>
+            <span>Volver a escribir</span>
           </button>
         )}
 
@@ -566,7 +577,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
             <div
               role="tablist"
               aria-label="Modo de edición del capítulo"
-              className="inline-flex gap-0.5 p-0.5 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-[11px]"
+              className="inline-flex gap-0.5 p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-[11px]"
             >
               {(
                 [
@@ -584,7 +595,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                     flushDraft();
                     updateChapter({ mode: mId });
                   }}
-                  className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                  className={`px-3 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
                     activeMode === mId
                       ? 'bg-accent-gold text-light-on-primary-container'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
@@ -658,313 +669,336 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
           project.mode ||
           (project.k === 'Manga / Cómic' ? 'manhwa_imagen' : 'texto')) ===
           'texto' && (
-        <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full lg:pb-36">
-          <div className="text-center">
-            <h2 className="font-headline text-3xl sm:text-4xl font-medium">
-              {chapter.t || 'Sin título'}
-            </h2>
-            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-              Capítulo {data.ch + 1}
-            </p>
-          </div>
-
-          <div className="relative min-h-[44vh]" ref={pinsContainerRef}>
-            <div className="flex flex-col gap-4">
-              {blocks.map((block, i) => {
-                if (block.img) {
-                  return (
-                    <div key={i} className="flex flex-col items-center gap-1.5">
-                      <img
-                        src={block.img}
-                        alt="Imagen del capítulo"
-                        className="max-w-full rounded-lg border border-light-outline-variant dark:border-dark-outline-variant"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = blocks.filter((_, idx) => idx !== i);
-                          setBlocks(next.length ? next : [{ t: '' }]);
-                        }}
-                        className="text-xs underline opacity-70 hover:opacity-100"
-                      >
-                        Quitar imagen
-                      </button>
-                    </div>
-                  );
-                }
-
-                const isEditingThis = draftIdx === i;
-                const displayValue = isEditingThis ? draftText : block.t || '';
-
-                return (
-                  <div
-                    key={i}
-                    className={
-                      block.w
-                        ? 'pl-3.5 py-1 rounded-r bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/70'
-                        : ''
-                    }
-                  >
-                    {block.w && (
-                      <div className="text-xs font-semibold text-light-primary dark:text-accent-gold mb-0.5">
-                        {block.w}
-                      </div>
-                    )}
-                    <textarea
-                      ref={(el) => {
-                        textareaRefs.current[i] = el;
-                      }}
-                      rows={1}
-                      value={displayValue}
-                      placeholder={
-                        block.w ? 'Escribe lo que dice…' : 'Escribe aquí…'
-                      }
-                      style={{
-                        fontSize: `${fontSize}px`,
-                        lineHeight: 1.65,
-                        textAlign: block.al || 'left',
-                        textIndent: block.ind ? '2em' : '0',
-                      }}
-                      onFocus={() => {
-                        if (draftIdx !== null && draftIdx !== i) {
-                          flushDraft(draftIdx, draftText);
-                        }
-                        setActiveBlockIdx(i);
-                        setDraftIdx(i);
-                        setDraftText(block.t || '');
-                        onEditorFocusChange(true);
-                      }}
-                      onBlur={() => {
-                        flushDraft(i, draftIdx === i ? draftText : block.t || '');
-                        onEditorFocusChange(false);
-                      }}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setDraftIdx(i);
-                        setDraftText(val);
-                        const el = e.currentTarget;
-                        el.style.height = 'auto';
-                        el.style.height = `${el.scrollHeight}px`;
-
-                        if (flushTimerRef.current !== null) {
-                          window.clearTimeout(flushTimerRef.current);
-                        }
-                        flushTimerRef.current = window.setTimeout(() => {
-                          flushDraft(i, val);
-                        }, 300);
-
-                        if (data.center) {
-                          el.scrollIntoView({ block: 'center', behavior: 'auto' });
-                        }
-                      }}
-                      className="w-full bg-transparent border-0 p-0 resize-none overflow-hidden font-headline focus:outline-none"
-                    />
-                  </div>
-                );
-              })}
+          <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full lg:pb-36">
+            <div className="text-center rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/75 dark:bg-dark-surface-container-low/75 px-5 py-4 shadow-xs">
+              <h2 className="font-headline text-3xl sm:text-4xl font-medium">
+                {chapter.t || 'Sin título'}
+              </h2>
+              <p className="text-xs font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                Capítulo {data.ch + 1} · {chapter.s || 'Borrador'}
+              </p>
             </div>
 
-            {/* Capa de post-its arrastrables */}
-            <div className="absolute inset-0 pointer-events-none">
-              {pins.map((pin, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    left: `${pin.x}%`,
-                    top: `${pin.y}px`,
-                    backgroundColor: pin.c,
-                  }}
-                  className={`absolute pointer-events-auto rounded-md shadow-lg text-black ${
-                    pin.min ? 'w-10' : 'w-44'
-                  }`}
-                >
-                  <div
-                    style={{ touchAction: 'none' }}
-                    onPointerDown={(e) =>
-                      startDragPin(
-                        e,
-                        idx,
-                        e.currentTarget.parentElement as HTMLDivElement
-                      )
-                    }
-                    className="cursor-move text-center py-0.5 text-xs select-none opacity-65"
-                    title="Arrastrar nota"
-                  >
-                    ⠿
-                  </div>
-                  {!pin.min && (
-                    <>
-                      <textarea
-                        rows={3}
-                        value={pin.t}
-                        placeholder="Nota…"
-                        onChange={(e) => updatePin(idx, { t: e.target.value })}
-                        className="w-full bg-transparent border-0 px-2 py-1 text-xs text-black placeholder-black/50 resize-none focus:outline-none"
-                      />
-                      <div className="flex gap-1 px-2 pb-1 justify-between">
-                        {PIN_COLORS.map((color) => (
-                          <button
-                            key={color}
-                            type="button"
-                            aria-label="Cambiar color de nota"
-                            onClick={() => updatePin(idx, { c: color })}
-                            style={{ backgroundColor: color }}
-                            className="w-4 h-4 rounded-full border border-black/40"
-                          />
-                        ))}
+            <div
+              className="relative min-h-[44vh] rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/65 dark:bg-dark-surface-container-low/65 p-5 sm:p-8 shadow-xs"
+              ref={pinsContainerRef}
+            >
+              <div className="flex flex-col gap-4">
+                {blocks.map((block, i) => {
+                  if (block.img) {
+                    return (
+                      <div
+                        key={i}
+                        className="flex flex-col items-center gap-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface/70 dark:bg-dark-surface/70 p-3"
+                      >
+                        <img
+                          src={block.img}
+                          alt="Imagen del capítulo"
+                          className="max-w-full rounded-xl"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = blocks.filter((_, idx) => idx !== i);
+                            setBlocks(next.length ? next : [{ t: '' }]);
+                          }}
+                          className="px-3 py-1 rounded-full text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60"
+                        >
+                          Quitar imagen
+                        </button>
                       </div>
-                    </>
-                  )}
-                  <div className="flex justify-between px-1 pb-1 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => updatePin(idx, { min: !pin.min })}
-                      className="px-1.5"
-                      title={pin.min ? 'Expandir' : 'Minimizar'}
+                    );
+                  }
+
+                  const isEditingThis = draftIdx === i;
+                  const displayValue = isEditingThis
+                    ? draftText
+                    : block.t || '';
+
+                  return (
+                    <div
+                      key={i}
+                      className={
+                        block.w
+                          ? 'pl-3.5 py-1.5 rounded-2xl bg-light-surface/70 dark:bg-dark-surface/70 border-l-2 border-accent-gold'
+                          : ''
+                      }
                     >
-                      {pin.min ? '▢' : '—'}
-                    </button>
-                    {!pin.min && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (pin.t && confirmPinDel !== idx) {
-                            setConfirmPinDel(idx);
-                            return;
+                      {block.w && (
+                        <div className="text-xs font-semibold text-light-on-surface dark:text-accent-gold mb-0.5">
+                          {block.w}
+                        </div>
+                      )}
+                      <textarea
+                        ref={(el) => {
+                          textareaRefs.current[i] = el;
+                        }}
+                        rows={1}
+                        value={displayValue}
+                        placeholder={
+                          block.w ? 'Escribe lo que dice…' : 'Escribe aquí…'
+                        }
+                        style={{
+                          fontSize: `${fontSize}px`,
+                          lineHeight: 1.65,
+                          textAlign: block.al || 'left',
+                          textIndent: block.ind ? '2em' : '0',
+                        }}
+                        onFocus={() => {
+                          if (draftIdx !== null && draftIdx !== i) {
+                            flushDraft(draftIdx, draftText);
                           }
-                          setConfirmPinDel(null);
-                          updateChapter({
-                            pins: pins.filter((_, i) => i !== idx),
-                          });
+                          setActiveBlockIdx(i);
+                          setDraftIdx(i);
+                          setDraftText(block.t || '');
+                          onEditorFocusChange(true);
                         }}
                         onBlur={() => {
-                          if (confirmPinDel === idx) setConfirmPinDel(null);
+                          flushDraft(
+                            i,
+                            draftIdx === i ? draftText : block.t || ''
+                          );
+                          onEditorFocusChange(false);
                         }}
-                        className="px-1.5"
-                      >
-                        {confirmPinDel === idx ? '¿Borrar?' : '✕'}
-                      </button>
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraftIdx(i);
+                          setDraftText(val);
+                          const el = e.currentTarget;
+                          el.style.height = 'auto';
+                          el.style.height = `${el.scrollHeight}px`;
+
+                          if (flushTimerRef.current !== null) {
+                            window.clearTimeout(flushTimerRef.current);
+                          }
+                          flushTimerRef.current = window.setTimeout(() => {
+                            flushDraft(i, val);
+                          }, 300);
+
+                          if (data.center) {
+                            el.scrollIntoView({
+                              block: 'center',
+                              behavior: 'auto',
+                            });
+                          }
+                        }}
+                        className="w-full bg-transparent border-0 p-0 resize-none overflow-hidden font-headline focus:outline-none"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Capa de post-its arrastrables */}
+              <div className="absolute inset-0 pointer-events-none">
+                {pins.map((pin, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      left: `${pin.x}%`,
+                      top: `${pin.y}px`,
+                      backgroundColor: pin.c,
+                    }}
+                    className={`absolute pointer-events-auto rounded-2xl shadow-sm text-[#1F1C14] border border-black/10 ${
+                      pin.min ? 'w-10' : 'w-44'
+                    }`}
+                  >
+                    <div
+                      style={{ touchAction: 'none' }}
+                      onPointerDown={(e) =>
+                        startDragPin(
+                          e,
+                          idx,
+                          e.currentTarget.parentElement as HTMLDivElement
+                        )
+                      }
+                      className="cursor-move text-center py-0.5 text-xs select-none opacity-65"
+                      title="Arrastrar nota"
+                    >
+                      ⠿
+                    </div>
+                    {!pin.min && (
+                      <>
+                        <textarea
+                          rows={3}
+                          value={pin.t}
+                          placeholder="Nota…"
+                          onChange={(e) =>
+                            updatePin(idx, { t: e.target.value })
+                          }
+                          className="w-full bg-transparent border-0 px-2.5 py-1 text-xs text-[#1F1C14] placeholder-black/45 resize-none focus:outline-none"
+                        />
+                        <div className="flex gap-1 px-2.5 pb-1.5 justify-between">
+                          {PIN_COLORS.map((color) => (
+                            <button
+                              key={color}
+                              type="button"
+                              aria-label="Cambiar color de nota"
+                              onClick={() => updatePin(idx, { c: color })}
+                              style={{ backgroundColor: color }}
+                              className="w-3.5 h-3.5 rounded-full border border-black/30"
+                            />
+                          ))}
+                        </div>
+                      </>
                     )}
+                    <div className="flex justify-between px-1.5 pb-1 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => updatePin(idx, { min: !pin.min })}
+                        className="px-1.5"
+                        title={pin.min ? 'Expandir' : 'Minimizar'}
+                      >
+                        {pin.min ? '▢' : '—'}
+                      </button>
+                      {!pin.min && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (pin.t && confirmPinDel !== idx) {
+                              setConfirmPinDel(idx);
+                              return;
+                            }
+                            setConfirmPinDel(null);
+                            updateChapter({
+                              pins: pins.filter((_, i) => i !== idx),
+                            });
+                          }}
+                          onBlur={() => {
+                            if (confirmPinDel === idx) setConfirmPinDel(null);
+                          }}
+                          className={`px-1.5 rounded ${
+                            confirmPinDel === idx ? 'bg-red-600 text-white' : ''
+                          }`}
+                        >
+                          {confirmPinDel === idx ? '¿Borrar?' : '✕'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
 
-          {/* Barra profesional de herramientas */}
-          <EditorToolbar
-            anchorRef={editorAreaRef}
-            activeBlock={
-              getCurrentBlocksWithDraft()[
-                Math.min(activeBlockIdx, getCurrentBlocksWithDraft().length - 1)
-              ]
-            }
-            activeBlockIdx={Math.min(
-              activeBlockIdx,
-              getCurrentBlocksWithDraft().length - 1
-            )}
-            blockCount={getCurrentBlocksWithDraft().length}
-            fontSize={fontSize}
-            centerMode={Boolean(data.center)}
-            canUndo={undoStack.length > 0}
-            canRedo={redoStack.length > 0}
-            extraPanel={extraPanel}
-            wordCount={countWords(chapter.x)}
-            charCount={chapter.x.length}
-            saveStatus={saveStatus}
-            characterNames={characterNames}
-            newCharName={newCharName}
-            findQuery={findQuery}
-            replaceQuery={replaceQuery}
-            findMessage={findMessage}
-            onChangeExtraPanel={setExtraPanel}
-            onChangeNewCharName={setNewCharName}
-            onCreateAndUseChar={() => {
-              const v = newCharName.trim();
-              if (!v) return;
-              onUpdateData((prev) => ({
-                ...prev,
-                x: {
-                  ...prev.x,
-                  personajes: [
-                    ...prev.x.personajes,
-                    { on: ['Nombre'], v: { Nombre: v } },
-                  ],
-                },
-              }));
-              setNewCharName('');
-              insertBlock({ w: v, t: '' });
-            }}
-            onInsertDialogue={(name) => insertBlock({ w: name, t: '' })}
-            onInsertNarrator={() => insertBlock({ t: '—' })}
-            onInsertParagraph={() => insertBlock({ t: '' })}
-            onInsertSeparator={() => insertBlock({ t: '◇', al: 'center' })}
-            onInsertImage={() =>
-              pickAndResizeImage({ maxSize: 700, quality: 0.75 }, (src) =>
-                insertBlock({ img: src })
-              )
-            }
-            onAddPin={addPin}
-            onDuplicateBlock={handleDuplicateBlock}
-            onMoveBlock={handleMoveBlock}
-            onRemoveBlock={() => {
-              const currentBlocks = getCurrentBlocksWithDraft();
-              const safeIdx = Math.min(activeBlockIdx, currentBlocks.length - 1);
-              const b = currentBlocks[safeIdx];
-              if (!b) return;
-              if (b.w) {
-                const next = [...currentBlocks];
-                const copy = { ...b };
-                delete copy.w;
-                next[safeIdx] = copy;
-                setBlocks(next, safeIdx);
-              } else if (currentBlocks.length > 1) {
-                const next = currentBlocks.filter((_, i) => i !== safeIdx);
-                setBlocks(next, Math.max(0, safeIdx - 1));
-              } else {
-                setBlocks([{ t: '' }], 0);
+            {/* Barra profesional de herramientas */}
+            <EditorToolbar
+              anchorRef={editorAreaRef}
+              activeBlock={
+                getCurrentBlocksWithDraft()[
+                  Math.min(
+                    activeBlockIdx,
+                    getCurrentBlocksWithDraft().length - 1
+                  )
+                ]
               }
-            }}
-            onUndo={handleUndo}
-            onRedo={handleRedo}
-            onWrapSelection={wrapSelection}
-            onToggleHeading={handleToggleHeading}
-            onToggleBlockquote={handleToggleBlockquote}
-            onSetAlign={(al: TextAlign) =>
-              styleActiveBlock((b) => ({ ...b, al }))
-            }
-            onToggleIndent={() =>
-              styleActiveBlock((b) => ({ ...b, ind: !b.ind }))
-            }
-            onChangeFontSize={(delta) =>
-              onUpdateData((prev) => ({
-                ...prev,
-                size: Math.max(14, Math.min(32, (prev.size || 20) + delta)),
-              }))
-            }
-            onToggleCenterMode={() =>
-              onUpdateData((prev) => ({ ...prev, center: !prev.center }))
-            }
-            onChangeFindQuery={(v) => {
-              setFindQuery(v);
-              setFindCursor(0);
-            }}
-            onChangeReplaceQuery={setReplaceQuery}
-            onFindNext={handleFindNext}
-            onReplaceAll={handleReplaceAll}
-            onCopyChapter={handleCopyChapter}
-            onExportTxt={handleExportChapterTxt}
-            onOpenNotes={() => onChangeTab('Notas')}
-            onOpenReview={() => onChangeTab('Revisar')}
-            onOpenRead={() => onChangeTab('Leer')}
-          />
-        </div>
-      )}
-
+              activeBlockIdx={Math.min(
+                activeBlockIdx,
+                getCurrentBlocksWithDraft().length - 1
+              )}
+              blockCount={getCurrentBlocksWithDraft().length}
+              fontSize={fontSize}
+              centerMode={Boolean(data.center)}
+              canUndo={undoStack.length > 0}
+              canRedo={redoStack.length > 0}
+              extraPanel={extraPanel}
+              wordCount={countWords(chapter.x)}
+              charCount={chapter.x.length}
+              saveStatus={saveStatus}
+              characterNames={characterNames}
+              newCharName={newCharName}
+              findQuery={findQuery}
+              replaceQuery={replaceQuery}
+              findMessage={findMessage}
+              onChangeExtraPanel={setExtraPanel}
+              onChangeNewCharName={setNewCharName}
+              onCreateAndUseChar={() => {
+                const v = newCharName.trim();
+                if (!v) return;
+                onUpdateData((prev) => ({
+                  ...prev,
+                  x: {
+                    ...prev.x,
+                    personajes: [
+                      ...prev.x.personajes,
+                      { on: ['Nombre'], v: { Nombre: v } },
+                    ],
+                  },
+                }));
+                setNewCharName('');
+                insertBlock({ w: v, t: '' });
+              }}
+              onInsertDialogue={(name) => insertBlock({ w: name, t: '' })}
+              onInsertNarrator={() => insertBlock({ t: '—' })}
+              onInsertParagraph={() => insertBlock({ t: '' })}
+              onInsertSeparator={() => insertBlock({ t: '◇', al: 'center' })}
+              onInsertImage={() =>
+                pickAndResizeImage({ maxSize: 700, quality: 0.75 }, (src) =>
+                  insertBlock({ img: src })
+                )
+              }
+              onAddPin={addPin}
+              onDuplicateBlock={handleDuplicateBlock}
+              onMoveBlock={handleMoveBlock}
+              onRemoveBlock={() => {
+                const currentBlocks = getCurrentBlocksWithDraft();
+                const safeIdx = Math.min(
+                  activeBlockIdx,
+                  currentBlocks.length - 1
+                );
+                const b = currentBlocks[safeIdx];
+                if (!b) return;
+                if (b.w) {
+                  const next = [...currentBlocks];
+                  const copy = { ...b };
+                  delete copy.w;
+                  next[safeIdx] = copy;
+                  setBlocks(next, safeIdx);
+                } else if (currentBlocks.length > 1) {
+                  const next = currentBlocks.filter((_, i) => i !== safeIdx);
+                  setBlocks(next, Math.max(0, safeIdx - 1));
+                } else {
+                  setBlocks([{ t: '' }], 0);
+                }
+              }}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              onWrapSelection={wrapSelection}
+              onToggleHeading={handleToggleHeading}
+              onToggleBlockquote={handleToggleBlockquote}
+              onSetAlign={(al: TextAlign) =>
+                styleActiveBlock((b) => ({ ...b, al }))
+              }
+              onToggleIndent={() =>
+                styleActiveBlock((b) => ({ ...b, ind: !b.ind }))
+              }
+              onChangeFontSize={(delta) =>
+                onUpdateData((prev) => ({
+                  ...prev,
+                  size: Math.max(14, Math.min(32, (prev.size || 20) + delta)),
+                }))
+              }
+              onToggleCenterMode={() =>
+                onUpdateData((prev) => ({ ...prev, center: !prev.center }))
+              }
+              onChangeFindQuery={(v) => {
+                setFindQuery(v);
+                setFindCursor(0);
+              }}
+              onChangeReplaceQuery={setReplaceQuery}
+              onFindNext={handleFindNext}
+              onReplaceAll={handleReplaceAll}
+              onCopyChapter={handleCopyChapter}
+              onExportTxt={handleExportChapterTxt}
+              onOpenNotes={() => onChangeTab('Notas')}
+              onOpenReview={() => onChangeTab('Revisar')}
+              onOpenRead={() => onChangeTab('Leer')}
+            />
+          </div>
+        )}
       {/* CAPÍTULOS */}
       {tab === 'Capítulos' && (
-        <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full">
-          <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-5 sm:p-6 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="font-headline text-3xl font-medium">Capítulos</h2>
             <button
               type="button"
@@ -990,7 +1024,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 });
                 onChangeTab('Escribir');
               }}
-              className="px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-sm font-medium"
+              className="px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-sm font-medium hover:opacity-90 transition-opacity"
             >
               + Capítulo
             </button>
@@ -1005,10 +1039,10 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                   onUpdateData((prev) => ({ ...prev, ch: idx }));
                   onChangeTab('Escribir');
                 }}
-                className={`text-left p-3.5 rounded-xl border text-sm transition-colors ${
+                className={`text-left p-3.5 rounded-2xl border text-sm transition-colors ${
                   idx === data.ch
-                    ? 'border-accent-gold bg-light-surface-container dark:bg-dark-surface-container'
-                    : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low'
+                    ? 'border-accent-gold bg-light-surface dark:bg-dark-surface'
+                    : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface/70 dark:bg-dark-surface/70 hover:border-accent-gold/60'
                 }`}
               >
                 <span className="font-medium">
@@ -1023,14 +1057,14 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
             ))}
           </div>
 
-          <div className="pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-3">
+          <div className="pt-4 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-sm">
               <span>Título del capítulo actual</span>
               <input
                 type="text"
                 value={chapter.t}
                 onChange={(e) => updateChapter({ t: e.target.value })}
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
@@ -1039,7 +1073,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 type="text"
                 value={chapter.act || ''}
                 onChange={(e) => updateChapter({ act: e.target.value })}
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
@@ -1047,7 +1081,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               <select
                 value={chapter.s || 'Borrador'}
                 onChange={(e) => updateChapter({ s: e.target.value })}
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               >
                 {CHAPTER_STATUSES.map((st) => (
                   <option key={st} value={st}>
@@ -1062,7 +1096,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
 
       {/* FICHA DE OBRA */}
       {tab === 'Obra' && (
-        <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full">
+        <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-5 sm:p-6 shadow-xs">
           <h2 className="font-headline text-3xl font-medium">Ficha de obra</h2>
           <label className="flex flex-col gap-1 text-sm">
             <span>Título</span>
@@ -1070,7 +1104,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               type="text"
               value={project.t}
               onChange={(e) => updateProject({ t: e.target.value })}
-              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+              className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
             />
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1079,7 +1113,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               <select
                 value={project.k || 'Novela'}
                 onChange={(e) => updateProject({ k: e.target.value })}
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               >
                 {PROJECT_TYPES.map((t) => (
                   <option key={t} value={t}>
@@ -1094,7 +1128,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 type="text"
                 value={project.g || ''}
                 onChange={(e) => updateProject({ g: e.target.value })}
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
@@ -1102,10 +1136,12 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               <select
                 value={project.u || 'Canon'}
                 onChange={(e) => updateProject({ u: e.target.value })}
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               >
                 <option value="Canon">Canon</option>
-                <option value="Universo alternativo">Universo alternativo</option>
+                <option value="Universo alternativo">
+                  Universo alternativo
+                </option>
               </select>
             </label>
             <label className="flex flex-col gap-1 text-sm">
@@ -1113,7 +1149,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               <select
                 value={project.f || 'Historia larga'}
                 onChange={(e) => updateProject({ f: e.target.value })}
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               >
                 <option value="Historia larga">Historia larga</option>
                 <option value="Relato único">Relato único</option>
@@ -1129,11 +1165,15 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 onChange={(e) =>
                   updateProject({ mode: e.target.value as WritingMode })
                 }
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               >
                 <option value="texto">Novela / Texto clásico</option>
-                <option value="manhwa_texto">Cómic / Manhwa solo texto (vertical)</option>
-                <option value="manhwa_imagen">Cómic / Manhwa con viñetas y globos</option>
+                <option value="manhwa_texto">
+                  Cómic / Manhwa solo texto (vertical)
+                </option>
+                <option value="manhwa_imagen">
+                  Cómic / Manhwa con viñetas y globos
+                </option>
               </select>
             </label>
             <label className="flex flex-col gap-1 text-sm">
@@ -1141,7 +1181,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               <select
                 value={project.st || 'En progreso'}
                 onChange={(e) => updateProject({ st: e.target.value })}
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               >
                 {PROJECT_STATUSES.map((st) => (
                   <option key={st} value={st}>
@@ -1160,7 +1200,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                       e.target.value === 'public' ? 'public' : 'private',
                   })
                 }
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               >
                 <option value="private">Privada (solo tú)</option>
                 <option value="public">Pública (lista para comunidad)</option>
@@ -1172,7 +1212,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 type="text"
                 value={project.tags || ''}
                 onChange={(e) => updateProject({ tags: e.target.value })}
-                className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
               />
             </label>
           </div>
@@ -1185,7 +1225,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                   updateProject({ cover: src })
                 )
               }
-              className="px-4 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-sm"
+              className="px-4 py-2 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold text-sm font-medium transition-colors"
             >
               {project.cover ? 'Cambiar portada' : 'Agregar portada'}
             </button>
@@ -1193,7 +1233,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               <button
                 type="button"
                 onClick={() => updateProject({ cover: undefined })}
-                className="text-xs underline opacity-70"
+                className="px-3 py-1.5 rounded-full text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
               >
                 Quitar portada
               </button>
@@ -1206,7 +1246,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               rows={4}
               value={project.s || ''}
               onChange={(e) => updateProject({ s: e.target.value })}
-              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+              className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2.5 text-sm"
             />
           </label>
         </div>
@@ -1214,7 +1254,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
 
       {/* NOTAS */}
       {tab === 'Notas' && (
-        <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full">
+        <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-5 sm:p-6 shadow-xs">
           <h2 className="font-headline text-3xl font-medium">Notas</h2>
           <label className="flex flex-col gap-1 text-sm">
             <span>Notas de este capítulo</span>
@@ -1222,7 +1262,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               rows={6}
               value={chapter.n || ''}
               onChange={(e) => updateChapter({ n: e.target.value })}
-              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3 text-sm"
+              className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-3.5 text-sm"
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
@@ -1231,7 +1271,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               rows={4}
               value={chapter.e || ''}
               onChange={(e) => updateChapter({ e: e.target.value })}
-              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3 text-sm"
+              className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-3.5 text-sm"
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
@@ -1240,7 +1280,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               rows={6}
               value={project.n || ''}
               onChange={(e) => updateProject({ n: e.target.value })}
-              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-3 text-sm"
+              className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-3.5 text-sm"
             />
           </label>
         </div>

@@ -35,23 +35,23 @@ type ViewMode = 'timeline' | 'columns' | 'board' | 'list';
 
 const DEFAULT_COLUMNS: TimelineColumn[] = [
   { id: 'pendiente', title: 'Pendiente', color: '#D8C56A' },
-  { id: 'en-proceso', title: 'En proceso', color: '#8AAFD9' },
-  { id: 'terminado', title: 'Terminado', color: '#2E8B57' },
+  { id: 'en-proceso', title: 'En proceso', color: '#E5BE52' },
+  { id: 'terminado', title: 'Terminado', color: '#C8A94B' },
 ];
 
 const NODE_COLORS = [
   { hex: '#D8C56A', label: 'Dorado' },
-  { hex: '#F59E0B', label: 'Ámbar' },
-  { hex: '#2E8B57', label: 'Hito clave' },
-  { hex: '#8AAFD9', label: 'Azul' },
-  { hex: '#9C8FD6', label: 'Lavanda' },
-  { hex: '#D98C8C', label: 'Coral' },
+  { hex: '#E5BE52', label: 'Ámbar' },
+  { hex: '#C8A94B', label: 'Crema dorado' },
+  { hex: '#E6D690', label: 'Beige cálido' },
+  { hex: '#B5943A', label: 'Bronce suave' },
+  { hex: '#F0DF9B', label: 'Marfil' },
 ] as const;
 
-const SLOT_WIDTH = 210;
+const SLOT_WIDTH = 224;
 const AXIS_Y = 230;
-const CANVAS_HEIGHT = 460;
-const CARD_WIDTH = 192;
+const CANVAS_HEIGHT = 440;
+const CARD_WIDTH = 196;
 
 function ensureMeta(items: PlanTuple[], meta?: TimelineMeta): TimelineMeta {
   const columns: TimelineColumn[] =
@@ -70,11 +70,11 @@ function ensureMeta(items: PlanTuple[], meta?: TimelineMeta): TimelineMeta {
   const normalizedItems: TimelineItemMeta[] = items.map((_, i) => {
     const prev = existing[i] || {};
     return {
-      color: prev.color || (i % 2 === 0 ? '#D8C56A' : '#F59E0B'),
+      color: prev.color || (i % 2 === 0 ? '#D8C56A' : '#E5BE52'),
       side: prev.side || (i % 2 === 0 ? 'top' : 'bottom'),
       shape: prev.shape || 'chevron',
-      x: typeof prev.x === 'number' ? prev.x : 48 + (i % 4) * 240,
-      y: typeof prev.y === 'number' ? prev.y : 48 + Math.floor(i / 4) * 165,
+      x: typeof prev.x === 'number' ? prev.x : 56 + (i % 4) * 248,
+      y: typeof prev.y === 'number' ? prev.y : 56 + Math.floor(i / 4) * 172,
       highlight: Boolean(prev.highlight),
       columnId:
         prev.columnId && validColIds.has(prev.columnId)
@@ -100,7 +100,7 @@ function ensureMeta(items: PlanTuple[], meta?: TimelineMeta): TimelineMeta {
   };
 }
 
-/** Tarjeta en forma de banderín/flecha (chevron) con contorno SVG nítido */
+/** Tarjeta limpia y calmada para hitos y notas */
 const ChevronCard: React.FC<{
   title: string;
   subtitle?: string;
@@ -118,41 +118,49 @@ const ChevronCard: React.FC<{
   shape,
   onClick,
 }) => {
+  const strokeColor = connectingSource
+    ? '#D8C56A'
+    : selected
+      ? '#C8A94B'
+      : borderColor;
+
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group relative w-48 h-[86px] text-center focus:outline-none transition-transform hover:-translate-y-0.5"
+      className="group relative w-48 h-[88px] text-center focus:outline-none transition-transform hover:-translate-y-0.5"
     >
       <svg
-        viewBox="0 0 192 86"
-        className="absolute inset-0 w-full h-full overflow-visible drop-shadow-sm"
+        viewBox="0 0 192 88"
+        className="absolute inset-0 w-full h-full overflow-visible"
         aria-hidden="true"
       >
         {shape === 'chevron' ? (
           <polygon
-            points="2,2 168,2 190,43 168,84 2,84"
-            className="fill-light-surface-container-low dark:fill-dark-surface-container"
-            stroke={connectingSource ? '#4ADE80' : borderColor}
-            strokeWidth={selected || connectingSource ? 2.5 : 1.75}
+            points="3,3 166,3 189,44 166,85 3,85"
+            className="fill-light-surface-container-low dark:fill-dark-surface-container-low"
+            stroke={strokeColor}
+            strokeOpacity={selected || connectingSource ? 0.95 : 0.55}
+            strokeWidth={selected || connectingSource ? 2 : 1.25}
             strokeLinejoin="round"
           />
         ) : (
           <rect
-            x="2"
-            y="2"
-            width="188"
+            x="3"
+            y="3"
+            width="186"
             height="82"
-            rx="10"
-            className="fill-light-surface-container-low dark:fill-dark-surface-container"
-            stroke={connectingSource ? '#4ADE80' : borderColor}
-            strokeWidth={selected || connectingSource ? 2.5 : 1.75}
+            rx="16"
+            className="fill-light-surface-container-low dark:fill-dark-surface-container-low"
+            stroke={strokeColor}
+            strokeOpacity={selected || connectingSource ? 0.95 : 0.55}
+            strokeWidth={selected || connectingSource ? 2 : 1.25}
           />
         )}
       </svg>
       <div
         className={`relative z-10 h-full flex flex-col items-center justify-center gap-0.5 ${
-          shape === 'chevron' ? 'pl-3 pr-7' : 'px-3.5'
+          shape === 'chevron' ? 'pl-3.5 pr-7' : 'px-4'
         }`}
       >
         <span className="font-title text-[13px] font-semibold leading-snug text-light-on-surface dark:text-dark-on-surface line-clamp-2">
@@ -187,7 +195,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
   const [addingColumn, setAddingColumn] = useState(false);
   const [newColumnTitle, setNewColumnTitle] = useState('');
-  const [newColumnColor, setNewColumnColor] = useState<string>(NODE_COLORS[4].hex);
+  const [newColumnColor, setNewColumnColor] = useState<string>(NODE_COLORS[0].hex);
   const [confirmDeleteColId, setConfirmDeleteColId] = useState<string | null>(null);
   const [dragItemIdx, setDragItemIdx] = useState<number | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
@@ -195,7 +203,6 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
   const columns = safeMeta.columns || DEFAULT_COLUMNS;
   const boardRef = useRef<HTMLDivElement>(null);
 
-  // Atajo de teclado L para conectar (como en la referencia) y Escape para cancelar
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -267,11 +274,11 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
       defaultWork,
     ];
     const newMetaItem: TimelineItemMeta = {
-      color: nextIdx % 2 === 0 ? '#D8C56A' : '#F59E0B',
+      color: nextIdx % 2 === 0 ? '#D8C56A' : '#E5BE52',
       side: nextIdx % 2 === 0 ? 'top' : 'bottom',
       shape,
-      x: 48 + (nextIdx % 4) * 240,
-      y: 48 + Math.floor(nextIdx / 4) * 165,
+      x: 56 + (nextIdx % 4) * 248,
+      y: 56 + Math.floor(nextIdx / 4) * 172,
       highlight: false,
       columnId: targetColId,
     };
@@ -423,8 +430,8 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
   const distributeBoard = () => {
     const nextMetaItems = safeMeta.items.map((m, i) => ({
       ...m,
-      x: 44 + (i % 4) * 240,
-      y: 44 + Math.floor(i / 4) * 168,
+      x: 56 + (i % 4) * 248,
+      y: 56 + Math.floor(i / 4) * 172,
     }));
     commit(items, { ...safeMeta, items: nextMetaItems });
   };
@@ -502,8 +509,8 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
     handle.setPointerCapture(e.pointerId);
     const startX = e.clientX;
     const startY = e.clientY;
-    const origX = safeMeta.items[idx]?.x ?? 48;
-    const origY = safeMeta.items[idx]?.y ?? 48;
+    const origX = safeMeta.items[idx]?.x ?? 56;
+    const origY = safeMeta.items[idx]?.y ?? 56;
     let moved = false;
     let curX = origX;
     let curY = origY;
@@ -535,41 +542,33 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
     handle.addEventListener('pointercancel', onUp);
   };
 
-  // Dimensiones del lienzo horizontal de línea de tiempo
   const timelineWidth = Math.max(
     860,
     visibleIndices.length * SLOT_WIDTH + 180
   );
-  const slotCenterX = (posInVisible: number) => 120 + posInVisible * SLOT_WIDTH;
+  const slotCenterX = (posInVisible: number) => 124 + posInVisible * SLOT_WIDTH;
 
-  // Dimensiones del lienzo libre estilo Milanote
   const boardDimensions = useMemo(() => {
     let maxX = 960;
-    let maxY = 500;
+    let maxY = 480;
     visibleIndices.forEach((idx) => {
       const m = safeMeta.items[idx];
       if (!m) return;
-      maxX = Math.max(maxX, (m.x ?? 48) + 280);
-      maxY = Math.max(maxY, (m.y ?? 48) + 200);
+      maxX = Math.max(maxX, (m.x ?? 56) + 280);
+      maxY = Math.max(maxY, (m.y ?? 56) + 200);
     });
     return { width: maxX, height: maxY };
   }, [visibleIndices, safeMeta.items]);
 
-  const dotGridStyle: React.CSSProperties = {
-    backgroundImage:
-      'radial-gradient(circle, rgba(216, 197, 106, 0.22) 1px, transparent 1px)',
-    backgroundSize: '20px 20px',
-  };
-
   return (
-    <div className="max-w-7xl w-full mx-auto flex flex-col gap-5">
+    <div className="max-w-7xl w-full mx-auto flex flex-col gap-6 py-1">
       {/* Cabecera */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-headline text-3xl sm:text-4xl font-medium">
+          <h1 className="font-headline text-3xl sm:text-4xl font-medium tracking-tight">
             Storycards y línea de tiempo
           </h1>
-          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono tabular-nums mt-0.5">
+          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono tabular-nums mt-1">
             {visibleIndices.length}{' '}
             {visibleIndices.length === 1 ? 'evento' : 'eventos'} ·{' '}
             {safeMeta.connections.length}{' '}
@@ -578,13 +577,12 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Filtro por obra */}
           {workOptions.length > 0 && (
             <select
               aria-label="Filtrar por obra"
               value={workFilter}
               onChange={(e) => setWorkFilter(e.target.value)}
-              className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-xs font-medium"
+              className="rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-xs font-medium"
             >
               <option value="ALL">Todas las obras</option>
               {workOptions.map((w) => (
@@ -596,7 +594,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
           )}
 
           {/* Selector de vista */}
-          <div className="inline-flex flex-wrap p-1 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+          <div className="inline-flex flex-wrap p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60">
             {(
               [
                 ['timeline', 'Línea de tiempo', GitBranch],
@@ -613,9 +611,9 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   setConnectMode(false);
                   setConnectFrom(null);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
                   viewMode === mode
-                    ? 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest text-light-primary dark:text-dark-primary'
+                    ? 'bg-accent-gold text-light-on-primary-container'
                     : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
                 }`}
               >
@@ -634,16 +632,16 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
             <span>Nuevo hito</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Barra de herramientas estilo Milanote */}
+      {/* Barra de herramientas calmada */}
       {(viewMode === 'timeline' || viewMode === 'board') && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-xs">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => addEvent('chevron')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold transition-colors whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Banderín</span>
@@ -651,7 +649,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
             <button
               type="button"
               onClick={() => addEvent('card')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold transition-colors whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tarjeta nota</span>
@@ -662,10 +660,10 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                 setConnectMode((p) => !p);
                 setConnectFrom(null);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${
                 connectMode
                   ? 'bg-accent-gold text-light-on-primary-container'
-                  : 'border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                  : 'bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold'
               }`}
             >
               <Link2 className="w-3.5 h-3.5" />
@@ -677,11 +675,24 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   : 'Conectar (L)'}
               </span>
             </button>
+            {connectMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setConnectMode(false);
+                  setConnectFrom(null);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Salir</span>
+              </button>
+            )}
             {viewMode === 'timeline' ? (
               <button
                 type="button"
                 onClick={autoSortByMoment}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold transition-colors whitespace-nowrap"
               >
                 <ArrowUpDown className="w-3.5 h-3.5" />
                 <span>Ordenar por fecha</span>
@@ -690,7 +701,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
               <button
                 type="button"
                 onClick={distributeBoard}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold transition-colors whitespace-nowrap"
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
                 <span>Alinear tarjetas</span>
@@ -703,14 +714,14 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
               type="button"
               aria-label="Alejar"
               onClick={() => setZoom((z) => Math.max(0.65, +(z - 0.1).toFixed(2)))}
-              className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              className="w-8 h-8 inline-flex items-center justify-center rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => setZoom(1)}
-              className="px-2 py-1 text-xs font-mono tabular-nums rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              className="px-2.5 py-1 text-xs font-mono tabular-nums rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -718,7 +729,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
               type="button"
               aria-label="Acercar"
               onClick={() => setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)))}
-              className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              className="w-8 h-8 inline-flex items-center justify-center rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
@@ -726,47 +737,41 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
         </div>
       )}
 
-      {/* Nota de consejos descartable (inspirada en tu referencia) */}
+      {/* Nota de consejos descartable */}
       {(viewMode === 'timeline' || viewMode === 'board') && !safeMeta.hideTip && (
-        <div className="rounded-xl border border-accent-gold/40 bg-light-surface-container dark:bg-dark-surface-container px-4 py-3 flex items-start justify-between gap-3 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <div className="rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low px-4 py-3 flex items-start justify-between gap-3 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
           <p className="leading-relaxed">
             <strong className="text-light-on-surface dark:text-dark-on-surface">
-              Consejos para tu línea de tiempo:
+              Consejos:
             </strong>{' '}
-            Haz clic en cualquier hito para editar su título, fecha, color o
-            posición (arriba/abajo). Pulsa la tecla{' '}
-            <kbd className="px-1.5 py-0.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[11px]">
+            Toca un hito para editarlo, pulsa{' '}
+            <kbd className="px-1.5 py-0.5 rounded-md border border-light-outline-variant/70 dark:border-dark-outline-variant/70 font-mono text-[11px]">
               L
             </kbd>{' '}
-            para crear una conexión entre dos eventos y haz clic sobre una línea
-            para cambiar su estilo o quitarla. En <em>Tablero</em> puedes
-            arrastrar las tarjetas libremente estilo Milanote.
+            para conectar dos eventos o usa <em>Tablero</em> y <em>Columnas</em>{' '}
+            para organizar tus tarjetas con calma.
           </p>
           <button
             type="button"
             aria-label="Ocultar consejos"
             onClick={() => commit(items, { ...safeMeta, hideTip: true })}
-            className="w-6 h-6 inline-flex items-center justify-center rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high shrink-0"
+            className="w-7 h-7 inline-flex items-center justify-center rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
-
-      {/* 1. VISTA LÍNEA DE TIEMPO HORIZONTAL (estilo imagen + Milanote) */}
+      {/* 1. VISTA LÍNEA DE TIEMPO HORIZONTAL (calmada y sin fondo de puntos) */}
       {viewMode === 'timeline' && (
-        <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-[#0B0C10] overflow-x-auto">
+        <div className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low/65 dark:bg-dark-surface-container-low/65 overflow-x-auto shadow-xs">
           {visibleIndices.length === 0 ? (
-            <div
-              style={dotGridStyle}
-              className="h-80 flex flex-col items-center justify-center gap-3 p-6 text-center"
-            >
+            <div className="h-80 flex flex-col items-center justify-center gap-3 p-6 text-center">
               <p className="font-headline text-2xl">
                 Tu línea de tiempo está lista
               </p>
               <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
                 Añade tu primer hito para construir el eje cronológico con
-                nodos, fechas alternadas y tarjetas banderín arriba y abajo.
+                nodos, fechas alternadas y tarjetas arriba y abajo.
               </p>
               <button
                 type="button"
@@ -781,7 +786,6 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
               style={{
                 width: `${timelineWidth * zoom}px`,
                 height: `${CANVAS_HEIGHT * zoom}px`,
-                ...dotGridStyle,
               }}
               className="relative"
             >
@@ -794,7 +798,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                 }}
                 className="relative"
               >
-                {/* Capa SVG: eje principal con flecha, líneas punteadas verticales y conexiones extra */}
+                {/* Capa SVG suave: eje principal, guías finas y conexiones */}
                 <svg
                   width={timelineWidth}
                   height={CANVAS_HEIGHT}
@@ -803,46 +807,46 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   <defs>
                     <marker
                       id="nanto-axis-arrow"
-                      markerWidth="10"
-                      markerHeight="8"
-                      refX="8"
-                      refY="4"
+                      markerWidth="8"
+                      markerHeight="7"
+                      refX="7"
+                      refY="3.5"
                       orient="auto"
                     >
                       <polygon
-                        points="0 0, 10 4, 0 8"
-                        className="fill-light-on-surface dark:fill-dark-on-surface"
+                        points="0 0, 8 3.5, 0 7"
+                        className="fill-light-on-surface-variant dark:fill-dark-on-surface-variant"
                       />
                     </marker>
                     <marker
                       id="nanto-conn-arrow"
-                      markerWidth="8"
+                      markerWidth="7"
                       markerHeight="6"
-                      refX="7"
+                      refX="6"
                       refY="3"
                       orient="auto"
                     >
-                      <polygon points="0 0, 8 3, 0 6" fill="#D8C56A" />
+                      <polygon points="0 0, 7 3, 0 6" fill="#D8C56A" />
                     </marker>
                   </defs>
 
-                  {/* Eje horizontal central con punta de flecha */}
+                  {/* Eje horizontal central sutil */}
                   <line
                     x1={40}
                     y1={AXIS_Y}
                     x2={timelineWidth - 36}
                     y2={AXIS_Y}
-                    className="stroke-light-on-surface dark:stroke-dark-on-surface"
-                    strokeWidth={2.5}
+                    className="stroke-light-outline-variant dark:stroke-dark-outline-variant"
+                    strokeWidth={1.75}
                     markerEnd="url(#nanto-axis-arrow)"
                   />
 
-                  {/* Líneas verticales punteadas de cada nodo hacia su tarjeta */}
+                  {/* Guías verticales finas de cada nodo hacia su tarjeta */}
                   {visibleIndices.map((idx, pos) => {
                     const cx = slotCenterX(pos);
                     const isTop = (safeMeta.items[idx]?.side || 'top') === 'top';
-                    const y1 = isTop ? AXIS_Y - 12 : AXIS_Y + 12;
-                    const y2 = isTop ? 128 : CANVAS_HEIGHT - 128;
+                    const y1 = isTop ? AXIS_Y - 11 : AXIS_Y + 11;
+                    const y2 = isTop ? 130 : CANVAS_HEIGHT - 130;
                     return (
                       <line
                         key={`stem-${idx}`}
@@ -850,14 +854,14 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         y1={y1}
                         x2={cx}
                         y2={y2}
-                        className="stroke-light-on-surface/75 dark:stroke-dark-on-surface/75"
-                        strokeWidth={1.75}
-                        strokeDasharray="6 5"
+                        className="stroke-light-outline-variant/80 dark:stroke-dark-outline-variant/80"
+                        strokeWidth={1.25}
+                        strokeDasharray="4 4"
                       />
                     );
                   })}
 
-                  {/* Conexiones personalizadas entre hitos (arcos suaves) */}
+                  {/* Conexiones personalizadas entre hitos */}
                   {safeMeta.connections.map((conn) => {
                     const posA = visibleIndices.indexOf(conn.from);
                     const posB = visibleIndices.indexOf(conn.to);
@@ -866,7 +870,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     const x2 = slotCenterX(posB);
                     const midX = (x1 + x2) / 2;
                     const span = Math.abs(x2 - x1);
-                    const curveOffset = Math.min(110, 42 + span * 0.14);
+                    const curveOffset = Math.min(96, 36 + span * 0.12);
                     const above = posA % 2 === 0;
                     const cy = above
                       ? AXIS_Y - curveOffset
@@ -888,10 +892,11 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         <path
                           d={d}
                           fill="none"
-                          stroke={isSel ? '#F5E183' : '#D8C56A'}
-                          strokeWidth={isSel ? 3 : 2}
+                          stroke={isSel ? '#E5BE52' : '#D8C56A'}
+                          strokeOpacity={isSel ? 1 : 0.75}
+                          strokeWidth={isSel ? 2.25 : 1.5}
                           strokeDasharray={
-                            conn.style === 'dashed' ? '5 4' : undefined
+                            conn.style === 'dashed' ? '4 4' : undefined
                           }
                           markerEnd="url(#nanto-conn-arrow)"
                           onClick={() => {
@@ -902,7 +907,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         {conn.label && (
                           <text
                             x={midX}
-                            y={above ? cy + 16 : cy - 10}
+                            y={above ? cy + 15 : cy - 9}
                             textAnchor="middle"
                             fontSize={11}
                             fill="#D8C56A"
@@ -919,7 +924,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   })}
                 </svg>
 
-                {/* Nodos, fechas alternadas y tarjetas banderín */}
+                {/* Nodos, fechas alternadas y tarjetas */}
                 {visibleIndices.map((idx, pos) => {
                   const tuple = items[idx];
                   const m = safeMeta.items[idx];
@@ -931,11 +936,10 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
 
                   return (
                     <React.Fragment key={`node-${idx}`}>
-                      {/* Tarjeta banderín arriba o abajo */}
                       <div
                         style={{
                           left: `${cx - CARD_WIDTH / 2}px`,
-                          top: isTop ? '42px' : `${CANVAS_HEIGHT - 128}px`,
+                          top: isTop ? '42px' : `${CANVAS_HEIGHT - 130}px`,
                         }}
                         className="absolute"
                       >
@@ -950,35 +954,33 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         />
                       </div>
 
-                      {/* Nodo circular sobre el eje */}
                       <button
                         type="button"
                         aria-label={`Seleccionar ${tuple[0] || 'hito'}`}
                         onClick={() => handleCardClick(idx)}
                         style={{
-                          left: `${cx - 11}px`,
-                          top: `${AXIS_Y - 11}px`,
+                          left: `${cx - 10}px`,
+                          top: `${AXIS_Y - 10}px`,
                           backgroundColor: nodeColor,
                         }}
-                        className={`absolute w-[22px] h-[22px] rounded-full border-2 border-light-on-surface dark:border-dark-on-surface transition-transform hover:scale-125 ${
+                        className={`absolute w-5 h-5 rounded-full border-2 border-light-surface dark:border-dark-surface transition-transform hover:scale-110 ${
                           isSelected || isSource
-                            ? 'ring-4 ring-accent-gold/50 scale-110'
+                            ? 'ring-4 ring-accent-gold/35 scale-110'
                             : ''
                         }`}
                       />
 
-                      {/* Fecha / momento en el lado opuesto de la tarjeta */}
                       <button
                         type="button"
                         onClick={() => handleCardClick(idx)}
                         style={{
                           left: `${cx - 72}px`,
-                          top: isTop ? `${AXIS_Y + 20}px` : `${AXIS_Y - 38}px`,
+                          top: isTop ? `${AXIS_Y + 18}px` : `${AXIS_Y - 36}px`,
                         }}
-                        className={`absolute w-36 text-center font-mono text-xs font-semibold tabular-nums truncate ${
+                        className={`absolute w-36 text-center font-mono text-xs font-medium tabular-nums truncate ${
                           m?.highlight
-                            ? 'text-[#E06C53] dark:text-[#F28B72]'
-                            : 'text-light-on-surface dark:text-dark-on-surface'
+                            ? 'text-[#C98A32] dark:text-[#E5BE52]'
+                            : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                         }`}
                       >
                         {tuple[1] || 'Sin fecha'}
@@ -992,12 +994,9 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
         </div>
       )}
 
-      {/* 1B. VISTA COLUMNAS PERSONALIZABLES (estilo Milanote / Kanban) */}
+      {/* 1B. VISTA COLUMNAS PERSONALIZABLES */}
       {viewMode === 'columns' && (
-        <div
-          style={dotGridStyle}
-          className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-[#0B0C10] p-4 overflow-x-auto"
-        >
+        <div className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low/65 dark:bg-dark-surface-container-low/65 p-4 sm:p-5 overflow-x-auto shadow-xs">
           <div className="flex items-start gap-4 min-w-max pb-2">
             {columns.map((col, colIdx) => {
               const colItemIndices = visibleIndices.filter(
@@ -1025,14 +1024,13 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     }
                     setDragItemIdx(null);
                   }}
-                  className={`w-72 shrink-0 rounded-xl border bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 p-3 flex flex-col gap-3 transition-colors ${
+                  className={`w-72 shrink-0 rounded-2xl border bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-3 transition-colors ${
                     isDropTarget
-                      ? 'border-accent-gold ring-2 ring-accent-gold/40'
-                      : 'border-light-outline-variant dark:border-dark-outline-variant'
+                      ? 'border-accent-gold ring-2 ring-accent-gold/30'
+                      : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60'
                   }`}
                 >
-                  {/* Cabecera editable de columna */}
-                  <div className="flex flex-col gap-2 pb-2 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+                  <div className="flex flex-col gap-2 pb-2 border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -1058,7 +1056,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         onChange={(e) =>
                           updateColumn(col.id, { title: e.target.value })
                         }
-                        className="flex-1 min-w-0 bg-transparent font-title text-sm font-semibold focus:outline-none focus:bg-light-surface dark:focus:bg-black rounded px-1 py-0.5"
+                        className="flex-1 min-w-0 bg-transparent font-title text-sm font-semibold focus:outline-none focus:bg-light-surface dark:focus:bg-dark-surface rounded-lg px-1.5 py-0.5"
                       />
                       <span className="text-xs font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
                         {colItemIndices.length}
@@ -1072,7 +1070,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                           disabled={colIdx === 0}
                           onClick={() => moveColumn(colIdx, -1)}
                           title="Mover columna a la izquierda"
-                          className="w-6 h-6 inline-flex items-center justify-center rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-30"
+                          className="w-6 h-6 inline-flex items-center justify-center rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-30"
                         >
                           <ArrowLeft className="w-3 h-3" />
                         </button>
@@ -1081,7 +1079,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                           disabled={colIdx === columns.length - 1}
                           onClick={() => moveColumn(colIdx, 1)}
                           title="Mover columna a la derecha"
-                          className="w-6 h-6 inline-flex items-center justify-center rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-30"
+                          className="w-6 h-6 inline-flex items-center justify-center rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-30"
                         >
                           <ArrowRight className="w-3 h-3" />
                         </button>
@@ -1099,7 +1097,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                           onBlur={() => {
                             if (confirmingColDel) setConfirmDeleteColId(null);
                           }}
-                          className={`px-2 py-0.5 rounded transition-colors ${
+                          className={`px-2.5 py-0.5 rounded-full transition-colors ${
                             confirmingColDel
                               ? 'bg-red-600 text-white'
                               : 'hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
@@ -1111,10 +1109,9 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     </div>
                   </div>
 
-                  {/* Tarjetas Storycards dentro de la columna */}
                   <div className="flex flex-col gap-2.5 min-h-[120px]">
                     {colItemIndices.length === 0 ? (
-                      <div className="flex-1 rounded-lg border border-dashed border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-4 text-center text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center">
+                      <div className="flex-1 rounded-xl border border-dashed border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-4 text-center text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center">
                         Arrastra una nota aquí o crea una nueva
                       </div>
                     ) : (
@@ -1136,10 +1133,10 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                               setSelectedConnId(null);
                               setConfirmDeleteIdx(null);
                             }}
-                            className={`rounded-xl border bg-light-surface dark:bg-dark-surface-container p-3 flex flex-col gap-1.5 cursor-grab active:cursor-grabbing transition-colors ${
+                            className={`rounded-2xl border bg-light-surface dark:bg-dark-surface p-3.5 flex flex-col gap-1.5 cursor-grab active:cursor-grabbing transition-colors ${
                               isSel
-                                ? 'border-accent-gold ring-1 ring-accent-gold/50'
-                                : 'border-light-outline-variant dark:border-dark-outline-variant hover:border-accent-gold/60'
+                                ? 'border-accent-gold ring-2 ring-accent-gold/25'
+                                : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 hover:border-accent-gold/60'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
@@ -1159,8 +1156,8 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                                 {tuple[2]}
                               </p>
                             )}
-                            <div className="flex items-center justify-between gap-2 pt-1.5 mt-0.5 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40">
-                              <span className="text-[11px] text-light-primary dark:text-dark-primary truncate">
+                            <div className="flex items-center justify-between gap-2 pt-2 mt-0.5 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                              <span className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
                                 {tuple[3] || 'General'}
                               </span>
                               <select
@@ -1172,7 +1169,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                                     columnId: e.target.value,
                                   })
                                 }
-                                className="max-w-[120px] rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-1.5 py-0.5 text-[11px]"
+                                className="max-w-[120px] rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-2 py-0.5 text-[11px]"
                               >
                                 {columns.map((opt) => (
                                   <option key={opt.id} value={opt.id}>
@@ -1187,25 +1184,23 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     )}
                   </div>
 
-                  {/* Añadir nota directamente en esta columna */}
                   <button
                     type="button"
                     onClick={() => addEvent('card', col.id)}
-                    className="w-full py-2 rounded-lg border border-dashed border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+                    className="w-full py-2 rounded-full border border-dashed border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
                   >
                     + Añadir nota
                   </button>
                 </section>
               );
             })}
-
             {/* Crear nueva columna personalizable */}
             <div className="w-72 shrink-0">
               {!addingColumn ? (
                 <button
                   type="button"
                   onClick={() => setAddingColumn(true)}
-                  className="w-full h-24 rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/60 dark:bg-dark-surface-container-low/60 flex items-center justify-center gap-2 text-sm font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+                  className="w-full h-24 rounded-2xl border border-dashed border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/60 dark:bg-dark-surface-container-low/60 flex items-center justify-center gap-2 text-sm font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Nueva columna</span>
@@ -1216,7 +1211,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     e.preventDefault();
                     addColumn();
                   }}
-                  className="rounded-xl border border-accent-gold bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-3"
+                  className="rounded-2xl border border-accent-gold bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-col gap-3 shadow-xs"
                 >
                   <input
                     type="text"
@@ -1225,7 +1220,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     value={newColumnTitle}
                     onChange={(e) => setNewColumnTitle(e.target.value)}
                     placeholder="Ej. En revisión, Ideas, Acto I…"
-                    className="w-full rounded-lg bg-light-surface dark:bg-black border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+                    className="w-full rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
                   />
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -1238,9 +1233,9 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         aria-label={c.label}
                         onClick={() => setNewColumnColor(c.hex)}
                         style={{ backgroundColor: c.hex }}
-                        className={`w-5 h-5 rounded-full ${
+                        className={`w-5 h-5 rounded-full transition-transform ${
                           newColumnColor === c.hex
-                            ? 'ring-2 ring-offset-2 ring-light-on-surface dark:ring-white dark:ring-offset-dark-surface-container-low'
+                            ? 'ring-2 ring-offset-2 ring-accent-gold scale-110'
                             : ''
                         }`}
                       />
@@ -1253,13 +1248,13 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         setAddingColumn(false);
                         setNewColumnTitle('');
                       }}
-                      className="px-3 py-1.5 rounded-lg text-xs border border-light-outline-variant dark:border-dark-outline-variant"
+                      className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70"
                     >
-                      Cancelar
+                      Salir
                     </button>
                     <button
                       type="submit"
-                      className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-accent-gold text-light-on-primary-container"
+                      className="px-4 py-1.5 rounded-full text-xs font-medium bg-accent-gold text-light-on-primary-container"
                     >
                       Crear columna
                     </button>
@@ -1271,14 +1266,11 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
         </div>
       )}
 
-      {/* 2. VISTA TABLERO LIBRE (estilo Milanote con arrastre y conexiones) */}
+      {/* 2. VISTA TABLERO LIBRE (calmada, sin puntos de fondo) */}
       {viewMode === 'board' && (
-        <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-[#0B0C10] overflow-auto">
+        <div className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low/65 dark:bg-dark-surface-container-low/65 overflow-auto shadow-xs">
           {visibleIndices.length === 0 ? (
-            <div
-              style={dotGridStyle}
-              className="h-80 flex flex-col items-center justify-center gap-3 p-6 text-center"
-            >
+            <div className="h-80 flex flex-col items-center justify-center gap-3 p-6 text-center">
               <p className="font-headline text-2xl">Tablero vacío</p>
               <button
                 type="button"
@@ -1294,7 +1286,6 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
               style={{
                 width: `${boardDimensions.width * zoom}px`,
                 height: `${boardDimensions.height * zoom}px`,
-                ...dotGridStyle,
               }}
               className="relative"
             >
@@ -1315,13 +1306,13 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   <defs>
                     <marker
                       id="nanto-board-arrow"
-                      markerWidth="9"
-                      markerHeight="7"
-                      refX="8"
-                      refY="3.5"
+                      markerWidth="8"
+                      markerHeight="6"
+                      refX="7"
+                      refY="3"
                       orient="auto"
                     >
-                      <polygon points="0 0, 9 3.5, 0 7" fill="#D8C56A" />
+                      <polygon points="0 0, 8 3, 0 6" fill="#D8C56A" />
                     </marker>
                   </defs>
                   {safeMeta.connections.map((conn) => {
@@ -1333,10 +1324,10 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     }
                     const a = safeMeta.items[conn.from];
                     const b = safeMeta.items[conn.to];
-                    const x1 = (a?.x ?? 48) + 104;
-                    const y1 = (a?.y ?? 48) + 56;
-                    const x2 = (b?.x ?? 48) + 104;
-                    const y2 = (b?.y ?? 48) + 56;
+                    const x1 = (a?.x ?? 56) + 104;
+                    const y1 = (a?.y ?? 56) + 56;
+                    const x2 = (b?.x ?? 56) + 104;
+                    const y2 = (b?.y ?? 56) + 56;
                     const isSel = selectedConnId === conn.id;
                     return (
                       <g
@@ -1360,10 +1351,11 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                           y1={y1}
                           x2={x2}
                           y2={y2}
-                          stroke={isSel ? '#F5E183' : '#D8C56A'}
-                          strokeWidth={isSel ? 3 : 2}
+                          stroke={isSel ? '#E5BE52' : '#D8C56A'}
+                          strokeOpacity={isSel ? 1 : 0.75}
+                          strokeWidth={isSel ? 2.25 : 1.5}
                           strokeDasharray={
-                            conn.style === 'dashed' ? '6 4' : undefined
+                            conn.style === 'dashed' ? '5 4' : undefined
                           }
                           markerEnd="url(#nanto-board-arrow)"
                           onClick={() => {
@@ -1396,10 +1388,10 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     <div
                       key={`board-${idx}`}
                       style={{
-                        left: `${m?.x ?? 48}px`,
-                        top: `${m?.y ?? 48}px`,
+                        left: `${m?.x ?? 56}px`,
+                        top: `${m?.y ?? 56}px`,
                         borderColor: isSource
-                          ? '#4ADE80'
+                          ? '#D8C56A'
                           : isSel
                             ? m?.color || '#D8C56A'
                             : undefined,
@@ -1411,12 +1403,14 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                       onClick={() => {
                         if (connectMode) handleCardClick(idx);
                       }}
-                      className={`absolute w-52 rounded-xl border bg-light-surface-container-low dark:bg-dark-surface-container p-3.5 shadow-md select-none flex flex-col gap-1.5 ${
-                        connectMode ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+                      className={`absolute w-52 rounded-2xl border bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 shadow-xs select-none flex flex-col gap-1.5 ${
+                        connectMode
+                          ? 'cursor-crosshair'
+                          : 'cursor-grab active:cursor-grabbing'
                       } ${
                         isSel || isSource
                           ? 'border-2'
-                          : 'border-light-outline-variant dark:border-dark-outline-variant'
+                          : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -1437,7 +1431,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         </p>
                       )}
                       {tuple[3] && (
-                        <span className="text-[11px] text-light-primary dark:text-dark-primary truncate pt-0.5">
+                        <span className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant truncate pt-0.5">
                           {tuple[3]}
                         </span>
                       )}
@@ -1452,7 +1446,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
 
       {/* Editor de conexión seleccionada */}
       {viewMode !== 'list' && activeConn && (
-        <section className="rounded-xl border border-accent-gold bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-wrap items-center justify-between gap-3">
+        <section className="rounded-2xl border border-accent-gold/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs font-medium">
               Conexión: {items[activeConn.from]?.[0] || 'Hito'} →{' '}
@@ -1465,7 +1459,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                 updateConnection(activeConn.id, { label: e.target.value })
               }
               placeholder="Etiqueta opcional…"
-              className="rounded-lg bg-transparent border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1 text-xs"
+              className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3 py-1.5 text-xs"
             />
             <button
               type="button"
@@ -1474,7 +1468,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   style: activeConn.style === 'dashed' ? 'solid' : 'dashed',
                 })
               }
-              className="px-3 py-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium"
+              className="px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium"
             >
               Estilo: {activeConn.style === 'dashed' ? 'Punteada' : 'Sólida'}
             </button>
@@ -1483,7 +1477,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
             <button
               type="button"
               onClick={() => deleteConnection(activeConn.id)}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs text-red-600 dark:text-red-400 border border-red-500/40"
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs text-red-600 dark:text-red-400 border border-red-500/40"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Quitar</span>
@@ -1491,18 +1485,19 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
             <button
               type="button"
               onClick={() => setSelectedConnId(null)}
-              className="w-7 h-7 inline-flex items-center justify-center rounded-lg"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70"
               aria-label="Cerrar editor de conexión"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
+              <span>Salir</span>
             </button>
           </div>
         </section>
       )}
 
-      {/* Inspector / editor del hito seleccionado (para vistas visuales) */}
+      {/* Inspector / editor del hito seleccionado */}
       {viewMode !== 'list' && activeSelected !== null && items[activeSelected] && (
-        <section className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-4">
+        <section className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 sm:p-6 flex flex-col gap-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span
@@ -1523,7 +1518,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                 disabled={activeSelected === 0}
                 onClick={() => moveEventOrder(activeSelected, -1)}
                 title="Mover a la izquierda"
-                className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-light-outline-variant dark:border-dark-outline-variant disabled:opacity-35"
+                className="w-8 h-8 inline-flex items-center justify-center rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 disabled:opacity-35"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
               </button>
@@ -1532,7 +1527,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                 disabled={activeSelected === items.length - 1}
                 onClick={() => moveEventOrder(activeSelected, 1)}
                 title="Mover a la derecha"
-                className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-light-outline-variant dark:border-dark-outline-variant disabled:opacity-35"
+                className="w-8 h-8 inline-flex items-center justify-center rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 disabled:opacity-35"
               >
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -1546,7 +1541,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         : 'top',
                   })
                 }
-                className="px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium"
+                className="px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium"
               >
                 Lado:{' '}
                 {safeMeta.items[activeSelected]?.side === 'top'
@@ -1563,7 +1558,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         : 'card',
                   })
                 }
-                className="px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium"
+                className="px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium"
               >
                 Forma:{' '}
                 {safeMeta.items[activeSelected]?.shape === 'card'
@@ -1577,10 +1572,10 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     highlight: !safeMeta.items[activeSelected]?.highlight,
                   })
                 }
-                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border ${
+                className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-medium border ${
                   safeMeta.items[activeSelected]?.highlight
-                    ? 'border-[#E06C53] text-[#E06C53] dark:text-[#F28B72]'
-                    : 'border-light-outline-variant dark:border-dark-outline-variant'
+                    ? 'bg-accent-gold/20 border-accent-gold text-light-on-surface dark:text-dark-on-surface'
+                    : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant/70 dark:border-dark-outline-variant/70'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -1601,7 +1596,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   updateTuple(activeSelected, 0, e.target.value)
                 }
                 placeholder="Ej. Inicio del viaje"
-                className="rounded-lg bg-light-surface dark:bg-black border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs">
@@ -1615,7 +1610,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   updateTuple(activeSelected, 1, e.target.value)
                 }
                 placeholder="Ej. 2026.03.01 o Día 04"
-                className="rounded-lg bg-light-surface dark:bg-black border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
               />
             </label>
             <label className="flex flex-col gap-1 text-xs">
@@ -1627,7 +1622,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                 onChange={(e) =>
                   updateItemMeta(activeSelected, { columnId: e.target.value })
                 }
-                className="rounded-lg bg-light-surface dark:bg-black border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
               >
                 {columns.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1648,7 +1643,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   updateTuple(activeSelected, 3, e.target.value)
                 }
                 placeholder="Vincular a una obra"
-                className="rounded-lg bg-light-surface dark:bg-black border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
               />
               <datalist id="nanto-timeline-works">
                 {workOptions.map((w) => (
@@ -1667,7 +1662,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
               value={items[activeSelected][2] || ''}
               onChange={(e) => updateTuple(activeSelected, 2, e.target.value)}
               placeholder="Describe brevemente el acontecimiento o escena…"
-              className="rounded-lg bg-light-surface dark:bg-black border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+              className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
             />
           </label>
 
@@ -1688,7 +1683,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                   style={{ backgroundColor: c.hex }}
                   className={`w-6 h-6 rounded-full transition-transform ${
                     safeMeta.items[activeSelected]?.color === c.hex
-                      ? 'ring-2 ring-offset-2 ring-light-on-surface dark:ring-white dark:ring-offset-dark-surface-container-low scale-110'
+                      ? 'ring-2 ring-offset-2 ring-accent-gold scale-110'
                       : ''
                   }`}
                 />
@@ -1705,10 +1700,10 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                 deleteEvent(activeSelected);
               }}
               onBlur={() => setConfirmDeleteIdx(null)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
                 confirmDeleteIdx === activeSelected
                   ? 'bg-red-600 text-white'
-                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                  : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
               }`}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -1722,11 +1717,11 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
         </section>
       )}
 
-      {/* 3. VISTA LISTA (conservada de la versión original) */}
+      {/* 3. VISTA LISTA */}
       {viewMode === 'list' && (
         <div className="max-w-3xl w-full mx-auto flex flex-col gap-4">
           {visibleIndices.length === 0 ? (
-            <div className="p-8 rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant text-center text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <div className="p-8 rounded-3xl border border-dashed border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-center text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Aún no hay entradas. Pulsa «Nuevo hito» para crear la primera.
             </div>
           ) : (
@@ -1735,7 +1730,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
               return (
                 <div
                   key={idx}
-                  className="p-4 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-3"
+                  className="p-5 rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-3 shadow-xs"
                 >
                   {(
                     [
@@ -1753,7 +1748,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                         rows={col === 2 ? 2 : 1}
                         value={row[col] || ''}
                         onChange={(e) => updateTuple(idx, col, e.target.value)}
-                        className="w-full rounded-lg bg-transparent border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm resize-y focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+                        className="w-full rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm resize-y focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
                       />
                     </label>
                   ))}
@@ -1766,7 +1761,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                       onChange={(e) =>
                         updateItemMeta(idx, { columnId: e.target.value })
                       }
-                      className="w-full rounded-lg bg-light-surface dark:bg-black border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+                      className="w-full rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
                     >
                       {columns.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -1787,7 +1782,7 @@ export const PlanningTimelineSection: React.FC<PlanningTimelineSectionProps> = (
                     onBlur={() => {
                       if (confirmDeleteIdx === idx) setConfirmDeleteIdx(null);
                     }}
-                    className="self-start text-xs underline text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                    className="self-start text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
                   >
                     {confirmDeleteIdx === idx
                       ? 'Toca otra vez para eliminar'

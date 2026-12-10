@@ -76,7 +76,7 @@ function getChapterWordCount(chapter: Project['c'][number]): number {
 function formatReadTime(words: number): string {
   if (words <= 0) return '0 min';
   const mins = words / WORDS_PER_MINUTE;
-  if (mins < 1) return '< 1 min';
+  if (mins < 1) return 'menos de 1 min';
   const rounded = Math.round(mins);
   if (rounded < 60) return `${rounded} min`;
   const h = Math.floor(rounded / 60);
@@ -362,7 +362,10 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
     modeLabel,
   ].filter(Boolean) as string[];
 
-  const renderCard = (item: MenuCardItem, variant: 'default' | 'featured' = 'default') => {
+  const renderCard = (
+    item: MenuCardItem,
+    variant: 'default' | 'featured' = 'default'
+  ) => {
     const Icon = item.icon;
     const isFeatured = variant === 'featured';
     return (
@@ -370,19 +373,19 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
         key={item.id}
         type="button"
         onClick={() => onChangeTab(item.id)}
-        className={`group relative text-left flex flex-col justify-between gap-3.5 p-4 rounded-xl border transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold ${
+        className={`group relative text-left flex flex-col justify-between gap-3.5 p-4 rounded-2xl border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold ${
           isFeatured
-            ? 'bg-light-surface-container-low dark:bg-dark-surface-container-low border-light-outline-variant dark:border-dark-outline-variant hover:border-accent-gold dark:hover:border-accent-gold hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
-            : 'bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 border-light-outline-variant/75 dark:border-dark-outline-variant/75 hover:border-light-primary/50 dark:hover:border-dark-primary/50 hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
+            ? 'bg-light-surface-container-low dark:bg-dark-surface-container-low border-light-outline-variant/75 dark:border-dark-outline-variant/75 hover:border-accent-gold/80 dark:hover:border-accent-gold/80 hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/80'
+            : 'bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 border-light-outline-variant/65 dark:border-dark-outline-variant/65 hover:border-accent-gold/60 dark:hover:border-accent-gold/60 hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70'
         }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg shrink-0 transition-colors ${
+              className={`inline-flex items-center justify-center w-8 h-8 rounded-xl shrink-0 transition-colors ${
                 isFeatured
-                  ? 'bg-accent-gold/18 text-light-primary dark:text-dark-primary group-hover:bg-accent-gold group-hover:text-light-on-primary-container'
-                  : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant group-hover:text-light-primary dark:group-hover:text-dark-primary'
+                  ? 'bg-accent-gold/20 text-light-on-surface dark:text-dark-on-surface group-hover:bg-accent-gold group-hover:text-light-on-primary-container'
+                  : 'bg-light-surface-container-high/80 dark:bg-dark-surface-container-high/80 text-light-on-surface-variant dark:text-dark-on-surface-variant group-hover:text-light-on-surface dark:group-hover:text-dark-on-surface'
               }`}
             >
               <Icon className="w-4 h-4" strokeWidth={1.75} />
@@ -392,7 +395,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
             </h4>
           </div>
           <ArrowRight
-            className="w-4 h-4 shrink-0 mt-1 text-light-on-surface-variant/50 dark:text-dark-on-surface-variant/50 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-light-primary dark:group-hover:text-dark-primary"
+            className="w-4 h-4 shrink-0 mt-1 text-light-on-surface-variant/60 dark:text-dark-on-surface-variant/60 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-light-on-surface dark:group-hover:text-dark-on-surface"
             strokeWidth={1.75}
           />
         </div>
@@ -405,7 +408,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
           <span
             className={`font-mono tabular-nums text-[11px] truncate ${
               item.metricAccent
-                ? 'text-amber-700 dark:text-warning font-medium'
+                ? 'text-amber-700 dark:text-accent-gold font-medium'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
             }`}
           >
@@ -419,14 +422,14 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
   return (
     <div className="flex flex-col gap-7 pb-8">
       {/* Frontispicio editorial de la obra */}
-      <section className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 sm:p-6 flex flex-col gap-5">
+      <section className="rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 sm:p-6 flex flex-col gap-5 shadow-xs">
         <div className="flex flex-col sm:flex-row gap-5 items-start">
           {/* Portada o lomo tipográfico */}
           <button
             type="button"
             onClick={() => onChangeTab('Obra')}
             title="Editar portada y ficha de la obra"
-            className="group relative w-20 sm:w-24 aspect-[2/3] rounded-lg overflow-hidden shrink-0 border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high focus-visible:outline-2 focus-visible:outline-accent-gold"
+            className="group relative w-20 sm:w-24 aspect-[2/3] rounded-xl overflow-hidden shrink-0 border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface focus-visible:outline-2 focus-visible:outline-accent-gold"
           >
             {project.cover ? (
               <img
@@ -435,9 +438,9 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                 className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
               />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-between p-2.5 bg-light-surface-container dark:bg-dark-surface-container border-l-4 border-accent-gold">
+              <div className="w-full h-full flex flex-col items-center justify-between p-2.5 bg-light-surface-container/60 dark:bg-dark-surface-container/60 border-l-4 border-accent-gold">
                 <span className="w-full border-t border-accent-gold/50" />
-                <span className="font-headline text-3xl sm:text-4xl font-medium text-light-primary dark:text-dark-primary leading-none select-none">
+                <span className="font-headline text-3xl sm:text-4xl font-medium text-light-on-surface dark:text-dark-on-surface leading-none select-none">
                   {initial}
                 </span>
                 <span className="w-full text-[9px] font-mono uppercase tracking-widest text-center text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
@@ -469,14 +472,10 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                   <select
                     value={data.cur}
                     onChange={(e) => onSelectProject(Number(e.target.value))}
-                    className="bg-transparent border-b border-light-outline-variant dark:border-dark-outline-variant py-0.5 pr-1 text-xs font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-accent-gold max-w-[160px] truncate"
+                    className="bg-light-surface dark:bg-dark-surface rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-2.5 py-0.5 text-xs font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-accent-gold max-w-[160px] truncate"
                   >
                     {data.p.map((p, idx) => (
-                      <option
-                        key={`${p.t}-${idx}`}
-                        value={idx}
-                        className="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface"
-                      >
+                      <option key={`${p.t}-${idx}`} value={idx}>
                         {p.t || `Obra ${idx + 1}`}
                       </option>
                     ))}
@@ -497,7 +496,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
               <button
                 type="button"
                 onClick={() => onChangeTab('Obra')}
-                className="self-start text-xs text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80 hover:text-light-primary dark:hover:text-dark-primary underline underline-offset-4 decoration-dotted transition-colors"
+                className="self-start text-xs text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 hover:text-light-on-surface dark:hover:text-dark-on-surface underline underline-offset-4 decoration-dotted transition-colors"
               >
                 Añadir sinopsis o portada en la ficha de la obra
               </button>
@@ -540,7 +539,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
             {/* Línea sutil de progreso */}
             {stats.chaptersCount > 0 && (
               <progress
-                className="nanto-progress w-full max-w-md h-1 mt-0.5"
+                className="nanto-progress w-full max-w-md h-1.5 mt-1 rounded-full overflow-hidden"
                 value={stats.finishedChapters}
                 max={stats.chaptersCount}
                 aria-label={`${stats.finishedChapters} de ${stats.chaptersCount} capítulos terminados`}
@@ -550,12 +549,12 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
         </div>
 
         {/* Barra de acción principal y salto rápido de capítulo */}
-        <div className="pt-4 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="pt-4 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => onChangeTab('Escribir')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-accent-gold text-light-on-primary-container text-sm font-semibold hover:brightness-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-accent-gold text-light-on-primary-container text-sm font-semibold hover:opacity-90 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold"
             >
               <PenLine className="w-4 h-4" strokeWidth={2} />
               <span>Continuar escribiendo</span>
@@ -563,7 +562,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
             <button
               type="button"
               onClick={() => onChangeTab('Leer')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-sm font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-sm font-medium text-light-on-surface dark:text-dark-on-surface hover:border-accent-gold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold"
             >
               <BookOpen className="w-4 h-4" strokeWidth={1.75} />
               <span>Leer</span>
@@ -577,14 +576,10 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                 aria-label="Seleccionar capítulo activo"
                 value={activeChapterIdx}
                 onChange={(e) => onSelectChapter(Number(e.target.value))}
-                className="min-w-0 max-w-[220px] truncate rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-2.5 py-1.5 text-xs font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-accent-gold"
+                className="min-w-0 max-w-[220px] truncate rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface px-3 py-1.5 text-xs font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-accent-gold"
               >
                 {project.c.map((ch, idx) => (
-                  <option
-                    key={`${ch.t}-${idx}`}
-                    value={idx}
-                    className="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface"
-                  >
+                  <option key={`${ch.t}-${idx}`} value={idx}>
                     {idx + 1}. {ch.t?.trim() || `Capítulo ${idx + 1}`}
                   </option>
                 ))}
@@ -597,7 +592,6 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
           </div>
         </div>
       </section>
-
       {/* Gráfico: Desglose de palabras y tiempo estimado de lectura por capítulo */}
       {stats.chapterMetrics.length > 0 && (() => {
         const items = stats.chapterMetrics;
@@ -637,13 +631,13 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
         return (
           <section
             aria-label="Desglose de palabras y tiempo de lectura por capítulo"
-            className="rounded-2xl border border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-4 sm:p-5 flex flex-col gap-4"
+            className="rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-4 sm:p-5 flex flex-col gap-4 shadow-xs"
           >
             <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex flex-col gap-0.5 min-w-0">
                 <div className="flex items-center gap-2">
                   <BarChart3
-                    className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0"
+                    className="w-4 h-4 text-light-on-surface-variant dark:text-accent-gold shrink-0"
                     strokeWidth={1.75}
                   />
                   <h3 className="font-headline text-xl font-medium text-light-on-surface dark:text-dark-on-surface">
@@ -668,14 +662,14 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
               <div
                 role="tablist"
                 aria-label="Métrica del gráfico"
-                className="inline-flex self-start sm:self-auto gap-0.5 p-0.5 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-xs"
+                className="inline-flex self-start sm:self-auto gap-0.5 p-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-xs"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={chartMetric === 'words'}
                   onClick={() => setChartMetric('words')}
-                  className={`px-3 py-1 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                  className={`px-3.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
                     chartMetric === 'words'
                       ? 'bg-accent-gold text-light-on-primary-container'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
@@ -688,7 +682,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                   role="tab"
                   aria-selected={chartMetric === 'minutes'}
                   onClick={() => setChartMetric('minutes')}
-                  className={`px-3 py-1 rounded-lg font-medium whitespace-nowrap transition-colors ${
+                  className={`px-3.5 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
                     chartMetric === 'minutes'
                       ? 'bg-accent-gold text-light-on-primary-container'
                       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
@@ -742,7 +736,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                       x2={svgW - padRight}
                       y1={avgY}
                       y2={avgY}
-                      className="stroke-light-primary/70 dark:stroke-accent-gold/70"
+                      className="stroke-accent-gold/75"
                       strokeWidth={1}
                       strokeDasharray="4 4"
                     />
@@ -750,7 +744,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                       x={svgW - padRight}
                       y={Math.max(padTop - 4, avgY - 4)}
                       textAnchor="end"
-                      className="fill-light-primary dark:fill-accent-gold font-mono text-[9px]"
+                      className="fill-light-on-surface-variant dark:fill-accent-gold font-mono text-[9px]"
                     >
                       prom. {formatAxisValue(avgVal, chartMetric)}
                     </text>
@@ -774,10 +768,10 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                   const barClass = isActive
                     ? 'fill-accent-gold'
                     : isFocused
-                      ? 'fill-light-primary dark:fill-dark-primary'
+                      ? 'fill-[#C8A94B] dark:fill-[#E6D690]'
                       : isFinished
-                        ? 'fill-light-secondary/75 dark:fill-dark-secondary/75'
-                        : 'fill-light-on-surface-variant/35 dark:fill-dark-on-surface-variant/35';
+                        ? 'fill-[#D8C56A]/75'
+                        : 'fill-light-on-surface-variant/30 dark:fill-dark-on-surface-variant/30';
 
                   return (
                     <g
@@ -797,7 +791,6 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                         }
                       }}
                     >
-                      {/* Área táctil completa de la columna */}
                       <rect
                         x={padLeft + item.idx * step}
                         y={padTop}
@@ -805,29 +798,26 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                         height={plotH + padBottom}
                         fill="transparent"
                       />
-                      {/* Pista sutil */}
                       <rect
                         x={x}
                         y={padTop}
                         width={barW}
                         height={plotH}
-                        rx={4}
+                        rx={5}
                         className={`transition-opacity duration-150 ${
                           isFocused
-                            ? 'fill-light-surface-container-highest/70 dark:fill-dark-surface-container-highest/60 opacity-100'
+                            ? 'fill-light-surface-container/60 dark:fill-dark-surface-container/50 opacity-100'
                             : 'opacity-0'
                         }`}
                       />
-                      {/* Barra real */}
                       <rect
                         x={x}
                         y={y}
                         width={barW}
                         height={h}
-                        rx={4}
+                        rx={5}
                         className={`${barClass} transition-all duration-200`}
                       />
-                      {/* Valor sobre la barra si hay pocos capítulos */}
                       {items.length <= 10 && item.words > 0 && (
                         <text
                           x={cx}
@@ -842,14 +832,13 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                           {formatAxisValue(val, chartMetric)}
                         </text>
                       )}
-                      {/* Etiqueta inferior C1, C2... */}
                       <text
                         x={cx}
                         y={padTop + plotH + 16}
                         textAnchor="middle"
                         className={`font-mono text-[10px] ${
                           isActive
-                            ? 'fill-light-primary dark:fill-accent-gold font-semibold'
+                            ? 'fill-light-on-surface dark:fill-accent-gold font-semibold'
                             : isFocused
                               ? 'fill-light-on-surface dark:fill-dark-on-surface font-medium'
                               : 'fill-light-on-surface-variant dark:fill-dark-on-surface-variant'
@@ -863,7 +852,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
               </svg>
             </div>
 
-            {/* Barra de detalle del capítulo enfocado + leyenda */}
+            {/* Barra de detalle del capítulo enfocado */}
             <div className="pt-3 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 <span className="font-medium text-light-on-surface dark:text-dark-on-surface truncate max-w-[240px]">
@@ -903,7 +892,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                   onSelectChapter(focused.idx);
                   onChangeTab('Escribir');
                 }}
-                className="inline-flex items-center gap-1 self-start sm:self-auto text-xs font-medium text-light-primary dark:text-dark-primary hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 self-start sm:self-auto text-xs font-medium text-light-on-surface dark:text-accent-gold hover:underline underline-offset-4 whitespace-nowrap shrink-0"
               >
                 <span>Abrir Cap. {focused.idx + 1}</span>
                 <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -950,7 +939,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
         </div>
       </section>
 
-      {/* Sección 3: Herramientas avanzadas (Etapa 7) */}
+      {/* Sección 3: Herramientas avanzadas */}
       <section className="flex flex-col gap-3">
         <header className="flex items-baseline justify-between gap-2 px-0.5">
           <h3 className="font-headline text-xl font-medium text-light-on-surface dark:text-dark-on-surface">
@@ -987,11 +976,11 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                     ? onOpenStudio()
                     : onNavigate(link.section)
                 }
-                className="group flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container/65 dark:bg-dark-surface-container/65 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:border-light-outline-variant dark:hover:border-dark-outline-variant transition-colors text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold"
+                className="group flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/75 dark:bg-dark-surface-container-low/75 hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/80 hover:border-accent-gold/70 transition-colors text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Icon
-                    className="w-4 h-4 shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant group-hover:text-light-primary dark:group-hover:text-dark-primary transition-colors"
+                    className="w-4 h-4 shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant group-hover:text-light-on-surface dark:group-hover:text-accent-gold transition-colors"
                     strokeWidth={1.75}
                   />
                   <div className="min-w-0">
@@ -1004,7 +993,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                   </div>
                 </div>
                 <ArrowUpRight
-                  className="w-3.5 h-3.5 shrink-0 text-light-on-surface-variant/50 dark:text-dark-on-surface-variant/50 group-hover:text-light-primary dark:group-hover:text-dark-primary transition-colors"
+                  className="w-3.5 h-3.5 shrink-0 text-light-on-surface-variant/50 dark:text-dark-on-surface-variant/50 group-hover:text-light-on-surface dark:group-hover:text-accent-gold transition-colors"
                   strokeWidth={1.75}
                 />
               </button>

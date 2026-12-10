@@ -76,6 +76,11 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const [undoStack, setUndoStack] = useState<ChapterBlock[][]>([]);
   const [redoStack, setRedoStack] = useState<ChapterBlock[][]>([]);
 
+  // Borrador local para escribir sin trabas tecla a tecla
+  const [draftIdx, setDraftIdx] = useState<number | null>(null);
+  const [draftText, setDraftText] = useState<string>('');
+  const flushTimerRef = useRef<number | null>(null);
+
   const textareaRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
   const pinsContainerRef = useRef<HTMLDivElement>(null);
   const editorAreaRef = useRef<HTMLDivElement>(null);
@@ -83,7 +88,17 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   useEffect(() => {
     setUndoStack([]);
     setRedoStack([]);
+    setDraftIdx(null);
+    setDraftText('');
   }, [data.cur, data.ch]);
+
+  useEffect(() => {
+    return () => {
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+      }
+    };
+  }, []);
 
   const blocks: ChapterBlock[] = chapter?.b?.length
     ? chapter.b
@@ -91,7 +106,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const pins: StickyPin[] = chapter?.pins || [];
   const fontSize = data.size || 20;
 
-  // Auto-ajustar altura de textareas
+  // Auto-ajustar altura de textareas solo al cambiar de pestaña, capítulo o tamaño de fuente
   useEffect(() => {
     if (tab !== 'Escribir') return;
     textareaRefs.current.forEach((el) => {
@@ -99,7 +114,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       el.style.height = 'auto';
       el.style.height = `${el.scrollHeight}px`;
     });
-  }, [tab, blocks, fontSize, data.cur, data.ch]);
+  }, [tab, fontSize, data.cur, data.ch]);
 
   if (!project || !chapter) {
     return (
@@ -151,6 +166,12 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     focusIdx?: number,
     recordHistory = true
   ) => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    setDraftIdx(null);
+
     const safe = nextBlocks.length > 0 ? nextBlocks : [{ t: '' }];
     if (recordHistory) {
       const snapshot = blocks.map((b) => ({ ...b }));
@@ -174,10 +195,37 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     }
   };
 
+  const flushDraft = (targetIdx?: number, nextOverride?: string) => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    const idxToFlush = typeof targetIdx === 'number' ? targetIdx : draftIdx;
+    if (idxToFlush === null || !blocks[idxToFlush]) {
+      setDraftIdx(null);
+      return;
+    }
+    const valToFlush =
+      typeof nextOverride === 'string' ? nextOverride : draftText;
+    if ((blocks[idxToFlush].t || '') === valToFlush) {
+      setDraftIdx(null);
+      return;
+    }
+    const next = blocks.map((b, i) =>
+      i === idxToFlush ? { ...b, t: valToFlush } : b
+    );
+    setBlocks(next, undefined, true);
+  };
+
+  const getCurrentBlocksWithDraft = (): ChapterBlock[] => {
+    if (draftIdx === null || !blocks[draftIdx]) return blocks;
+    return blocks.map((b, i) => (i === draftIdx ? { ...b, t: draftText } : b));
+  };
+
   const handleUndo = () => {
     if (!undoStack.length) return;
     const prevSnapshot = undoStack[undoStack.length - 1];
-    const currentSnapshot = blocks.map((b) => ({ ...b }));
+    const currentSnapshot = getCurrentBlocksWithDraft().map((b) => ({ ...b }));
     setUndoStack((s) => s.slice(0, -1));
     setRedoStack((s) => [...s.slice(-39), currentSnapshot]);
     setBlocks(prevSnapshot, activeBlockIdx, false);
@@ -186,17 +234,18 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const handleRedo = () => {
     if (!redoStack.length) return;
     const nextSnapshot = redoStack[redoStack.length - 1];
-    const currentSnapshot = blocks.map((b) => ({ ...b }));
+    const currentSnapshot = getCurrentBlocksWithDraft().map((b) => ({ ...b }));
     setRedoStack((s) => s.slice(0, -1));
     setUndoStack((s) => [...s.slice(-39), currentSnapshot]);
     setBlocks(nextSnapshot, activeBlockIdx, false);
   };
 
   const insertBlock = (block: ChapterBlock) => {
+    const currentBlocks = getCurrentBlocksWithDraft();
     setExtraPanel('none');
-    const safeIdx = Math.min(activeBlockIdx, blocks.length - 1);
-    const cur = blocks[safeIdx];
-    const next = [...blocks];
+    const safeIdx = Math.min(activeBlockIdx, currentBlocks.length - 1);
+    const cur = currentBlocks[safeIdx];
+    const next = [...currentBlocks];
     if (cur && !cur.w && !cur.img && !(cur.t || '').trim()) {
       next[safeIdx] = block;
       setBlocks(next, block.img ? undefined : safeIdx);
@@ -208,16 +257,18 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   };
 
   const wrapSelection = (before: string, after = '') => {
-    const safeIdx = Math.min(activeBlockIdx, blocks.length - 1);
+    const currentBlocks = getCurrentBlocksWithDraft();
+    const safeIdx = Math.min(activeBlockIdx, currentBlocks.length - 1);
     const ta = textareaRefs.current[safeIdx];
-    const block = blocks[safeIdx];
+    const block = currentBlocks[safeIdx];
     if (!ta || !block || block.img) return;
     const start = ta.selectionStart;
     const end = ta.selectionEnd;
     const val = block.t || '';
     const selected = val.slice(start, end);
-    const nextVal = val.slice(0, start) + before + selected + after + val.slice(end);
-    const nextBlocks = [...blocks];
+    const nextVal =
+      val.slice(0, start) + before + selected + after + val.slice(end);
+    const nextBlocks = [...currentBlocks];
     nextBlocks[safeIdx] = { ...block, t: nextVal };
     setBlocks(nextBlocks);
     setTimeout(() => {
@@ -231,10 +282,11 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   };
 
   const styleActiveBlock = (fn: (b: ChapterBlock) => ChapterBlock) => {
-    const safeIdx = Math.min(activeBlockIdx, blocks.length - 1);
-    const block = blocks[safeIdx];
+    const currentBlocks = getCurrentBlocksWithDraft();
+    const safeIdx = Math.min(activeBlockIdx, currentBlocks.length - 1);
+    const block = currentBlocks[safeIdx];
     if (!block || block.img) return;
-    const next = [...blocks];
+    const next = [...currentBlocks];
     next[safeIdx] = fn(block);
     setBlocks(next, safeIdx);
   };
@@ -242,7 +294,10 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const addPin = () => {
     const rect = pinsContainerRef.current?.getBoundingClientRect();
     const y = rect
-      ? Math.max(0, Math.min(Math.max(0, rect.height - 60), window.innerHeight / 3 - rect.top))
+      ? Math.max(
+          0,
+          Math.min(Math.max(0, rect.height - 60), window.innerHeight / 3 - rect.top)
+        )
       : 20;
     updateChapter({
       pins: [...pins, { x: 52, y, c: PIN_COLORS[0], t: '' }],
@@ -250,8 +305,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   };
 
   const updatePin = (idx: number, patch: Partial<StickyPin>) => {
-    const next = [...pins];
-    next[idx] = { ...next[idx], ...patch };
+    const next = pins.map((p, i) => (i === idx ? { ...p, ...patch } : p));
     updateChapter({ pins: next });
   };
 
@@ -276,7 +330,10 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     const onMove = (ev: PointerEvent) => {
       latestX = Math.max(
         0,
-        Math.min(100 - (b.width / r.width) * 100, ((ev.clientX - r.left - dx) / r.width) * 100)
+        Math.min(
+          100 - (b.width / r.width) * 100,
+          ((ev.clientX - r.left - dx) / r.width) * 100
+        )
       );
       latestY = Math.max(0, ev.clientY - r.top - dy);
       boxEl.style.left = `${latestX}%`;
@@ -318,14 +375,16 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     .map((c) => c.v?.Nombre)
     .filter((v): v is string => Boolean(v && v.trim()));
 
-  const findHits = () =>
-    findQuery
-      ? blocks
+  const findHits = () => {
+    const currentBlocks = getCurrentBlocksWithDraft();
+    return findQuery
+      ? currentBlocks
           .map((b, i) => ({ b, i }))
           .filter(({ b }) =>
             (b.t || '').toLowerCase().includes(findQuery.toLowerCase())
           )
       : [];
+  };
 
   const handleFindNext = () => {
     const hits = findHits();
@@ -345,7 +404,8 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
 
   const handleReplaceAll = () => {
     if (!findQuery) return;
-    const next = blocks.map((b) =>
+    const currentBlocks = getCurrentBlocksWithDraft();
+    const next = currentBlocks.map((b) =>
       b.t ? { ...b, t: b.t.split(findQuery).join(replaceQuery) } : b
     );
     setBlocks(next);
@@ -380,13 +440,14 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, [tab, undoStack.length, redoStack.length, activeBlockIdx, blocks, draftIdx, draftText]);
 
   const handleMoveBlock = (dir: -1 | 1) => {
-    const safeIdx = Math.min(activeBlockIdx, blocks.length - 1);
+    const currentBlocks = getCurrentBlocksWithDraft();
+    const safeIdx = Math.min(activeBlockIdx, currentBlocks.length - 1);
     const targetIdx = safeIdx + dir;
-    if (targetIdx < 0 || targetIdx >= blocks.length) return;
-    const next = [...blocks];
+    if (targetIdx < 0 || targetIdx >= currentBlocks.length) return;
+    const next = [...currentBlocks];
     const [moved] = next.splice(safeIdx, 1);
     next.splice(targetIdx, 0, moved);
     setBlocks(next, moved.img ? undefined : targetIdx);
@@ -394,10 +455,11 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   };
 
   const handleDuplicateBlock = () => {
-    const safeIdx = Math.min(activeBlockIdx, blocks.length - 1);
-    const source = blocks[safeIdx];
+    const currentBlocks = getCurrentBlocksWithDraft();
+    const safeIdx = Math.min(activeBlockIdx, currentBlocks.length - 1);
+    const source = currentBlocks[safeIdx];
     if (!source) return;
-    const next = [...blocks];
+    const next = [...currentBlocks];
     next.splice(safeIdx + 1, 0, { ...source });
     setBlocks(next, source.img ? undefined : safeIdx + 1);
   };
@@ -425,11 +487,13 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   };
 
   const handleCopyChapter = () => {
+    flushDraft();
     const full = `${chapter.t || 'Capítulo'}\n\n${chapter.x || ''}`;
     void navigator.clipboard?.writeText(full);
   };
 
   const handleExportChapterTxt = () => {
+    flushDraft();
     const full = `${project.t || 'Obra'} — ${chapter.t || 'Capítulo'}\n\n${
       chapter.x || ''
     }`;
@@ -445,7 +509,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     a.click();
     URL.revokeObjectURL(url);
   };
-
   return (
     <div
       ref={editorAreaRef}
@@ -456,7 +519,10 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={() => onChangeTab(tab === 'Menú' ? 'Escribir' : 'Menú')}
+            onClick={() => {
+              flushDraft();
+              onChangeTab(tab === 'Menú' ? 'Escribir' : 'Menú');
+            }}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-sm font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-accent-gold"
           >
             {tab === 'Menú' ? (
@@ -514,7 +580,10 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={activeMode === mId}
-                  onClick={() => updateChapter({ mode: mId })}
+                  onClick={() => {
+                    flushDraft();
+                    updateChapter({ mode: mId });
+                  }}
                   className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-colors ${
                     activeMode === mId
                       ? 'bg-accent-gold text-light-on-primary-container'
@@ -623,6 +692,10 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                     </div>
                   );
                 }
+
+                const isEditingThis = draftIdx === i;
+                const displayValue = isEditingThis ? draftText : block.t || '';
+
                 return (
                   <div
                     key={i}
@@ -642,7 +715,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                         textareaRefs.current[i] = el;
                       }}
                       rows={1}
-                      value={block.t || ''}
+                      value={displayValue}
                       placeholder={
                         block.w ? 'Escribe lo que dice…' : 'Escribe aquí…'
                       }
@@ -653,16 +726,35 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                         textIndent: block.ind ? '2em' : '0',
                       }}
                       onFocus={() => {
+                        if (draftIdx !== null && draftIdx !== i) {
+                          flushDraft(draftIdx, draftText);
+                        }
                         setActiveBlockIdx(i);
+                        setDraftIdx(i);
+                        setDraftText(block.t || '');
                         onEditorFocusChange(true);
                       }}
-                      onBlur={() => onEditorFocusChange(false)}
+                      onBlur={() => {
+                        flushDraft(i, draftIdx === i ? draftText : block.t || '');
+                        onEditorFocusChange(false);
+                      }}
                       onChange={(e) => {
-                        const next = [...blocks];
-                        next[i] = { ...block, t: e.target.value };
-                        setBlocks(next);
+                        const val = e.target.value;
+                        setDraftIdx(i);
+                        setDraftText(val);
+                        const el = e.currentTarget;
+                        el.style.height = 'auto';
+                        el.style.height = `${el.scrollHeight}px`;
+
+                        if (flushTimerRef.current !== null) {
+                          window.clearTimeout(flushTimerRef.current);
+                        }
+                        flushTimerRef.current = window.setTimeout(() => {
+                          flushDraft(i, val);
+                        }, 300);
+
                         if (data.center) {
-                          e.currentTarget.scrollIntoView({ block: 'center' });
+                          el.scrollIntoView({ block: 'center', behavior: 'auto' });
                         }
                       }}
                       className="w-full bg-transparent border-0 p-0 resize-none overflow-hidden font-headline focus:outline-none"
@@ -759,12 +851,19 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
             </div>
           </div>
 
-          {/* Barra profesional de herramientas (fija al área de texto en PC + sticky en móvil) */}
+          {/* Barra profesional de herramientas */}
           <EditorToolbar
             anchorRef={editorAreaRef}
-            activeBlock={blocks[Math.min(activeBlockIdx, blocks.length - 1)]}
-            activeBlockIdx={Math.min(activeBlockIdx, blocks.length - 1)}
-            blockCount={blocks.length}
+            activeBlock={
+              getCurrentBlocksWithDraft()[
+                Math.min(activeBlockIdx, getCurrentBlocksWithDraft().length - 1)
+              ]
+            }
+            activeBlockIdx={Math.min(
+              activeBlockIdx,
+              getCurrentBlocksWithDraft().length - 1
+            )}
+            blockCount={getCurrentBlocksWithDraft().length}
             fontSize={fontSize}
             centerMode={Boolean(data.center)}
             canUndo={undoStack.length > 0}
@@ -809,17 +908,18 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
             onDuplicateBlock={handleDuplicateBlock}
             onMoveBlock={handleMoveBlock}
             onRemoveBlock={() => {
-              const safeIdx = Math.min(activeBlockIdx, blocks.length - 1);
-              const b = blocks[safeIdx];
+              const currentBlocks = getCurrentBlocksWithDraft();
+              const safeIdx = Math.min(activeBlockIdx, currentBlocks.length - 1);
+              const b = currentBlocks[safeIdx];
               if (!b) return;
               if (b.w) {
-                const next = [...blocks];
+                const next = [...currentBlocks];
                 const copy = { ...b };
                 delete copy.w;
                 next[safeIdx] = copy;
                 setBlocks(next, safeIdx);
-              } else if (blocks.length > 1) {
-                const next = blocks.filter((_, i) => i !== safeIdx);
+              } else if (currentBlocks.length > 1) {
+                const next = currentBlocks.filter((_, i) => i !== safeIdx);
                 setBlocks(next, Math.max(0, safeIdx - 1));
               } else {
                 setBlocks([{ t: '' }], 0);

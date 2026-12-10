@@ -128,22 +128,22 @@ export const AISection: React.FC<{
   ];
 
   return (
-    <div className="max-w-5xl w-full mx-auto flex flex-col gap-6">
-      <div>
-        <h1 className="font-headline text-3xl sm:text-4xl font-medium">
+    <div className="max-w-5xl w-full mx-auto flex flex-col gap-7 py-1">
+      <header className="flex flex-col gap-1">
+        <h1 className="font-headline text-3xl sm:text-4xl font-medium tracking-tight">
           Centro de IA
         </h1>
-        <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+        <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
           El corrector narrativo local de solo lectura ya está activo. Los
           proveedores de IA en servidor se conectan en la Etapa 4 del plan.
         </p>
-      </div>
+      </header>
 
       {/* Pestañas */}
       <div
         role="tablist"
         aria-label="Herramientas de IA"
-        className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant self-start"
+        className="inline-flex flex-wrap gap-1 p-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 self-start"
       >
         {(
           [
@@ -158,9 +158,9 @@ export const AISection: React.FC<{
             role="tab"
             aria-selected={subTab === id}
             onClick={() => setSubTab(id)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`px-4 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
               subTab === id
-                ? 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest text-light-on-surface dark:text-dark-on-surface'
+                ? 'bg-accent-gold text-light-on-primary-container'
                 : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
             }`}
           >
@@ -170,7 +170,7 @@ export const AISection: React.FC<{
       </div>
 
       {subTab === 'corrector' && (
-        <div className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-6">
+        <div className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 sm:p-7 shadow-xs">
           {currentProject && currentChapter ? (
             <ReviewReadOnlyView
               chapterTitle={`${currentProject.t || 'Sin título'} · ${
@@ -179,7 +179,7 @@ export const AISection: React.FC<{
               text={currentChapter.x}
             />
           ) : (
-            <div className="flex flex-col items-start gap-3">
+            <div className="flex flex-col items-start gap-3.5">
               <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Abre o crea una obra en el editor para analizar repeticiones y
                 ritmo sin alterar tu texto.
@@ -187,7 +187,7 @@ export const AISection: React.FC<{
               <button
                 type="button"
                 onClick={() => onNavigate('biblioteca')}
-                className="px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium"
+                className="px-5 py-2.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium"
               >
                 Ir a Biblioteca
               </button>
@@ -201,7 +201,7 @@ export const AISection: React.FC<{
           {providers.map((p) => (
             <article
               key={p.name}
-              className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-2"
+              className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-col gap-2 shadow-xs"
             >
               <h2 className="font-title text-base font-semibold">{p.name}</h2>
               <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -219,7 +219,7 @@ export const AISection: React.FC<{
       )}
 
       {subTab === 'consejo' && (
-        <div className="rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-2">
+        <div className="rounded-3xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50 p-6 sm:p-7 flex flex-col gap-2">
           <h2 className="font-title text-base font-semibold">
             Consejo de IAs (pendiente de Etapa 4)
           </h2>
@@ -241,20 +241,19 @@ export const CommunitySection: React.FC<{
   isSignedIn: boolean;
   onNavigate: (section: SectionId) => void;
 }> = ({ projectCount, isSignedIn, onNavigate }) => (
-  <div className="max-w-5xl w-full mx-auto flex flex-col gap-6">
-    <div>
-      <h1 className="font-headline text-3xl sm:text-4xl font-medium">
+  <div className="max-w-5xl w-full mx-auto flex flex-col gap-7 py-1">
+    <header className="flex flex-col gap-1">
+      <h1 className="font-headline text-3xl sm:text-4xl font-medium tracking-tight">
         Comunidad e Ilustración
       </h1>
-      <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
-        Se eliminaron las publicaciones de ejemplo para evitar contenido
-        simulado. Aquí vivirán los módulos sociales y el lienzo real.
+      <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        Espacio reservado para los módulos sociales y el estudio de ilustración.
       </p>
-    </div>
+    </header>
 
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <article className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-2">
-        <span className="text-xs text-light-primary dark:text-dark-primary">
+      <article className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 flex flex-col gap-2 shadow-xs">
+        <span className="text-xs font-medium text-light-primary dark:text-dark-primary">
           Etapa 6 · Con Firebase
         </span>
         <h2 className="font-headline text-2xl font-medium">
@@ -266,8 +265,8 @@ export const CommunitySection: React.FC<{
         </p>
       </article>
 
-      <article className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-2">
-        <span className="text-xs text-light-primary dark:text-dark-primary">
+      <article className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 flex flex-col gap-2 shadow-xs">
+        <span className="text-xs font-medium text-light-primary dark:text-dark-primary">
           Etapa 6 · Tiempo real
         </span>
         <h2 className="font-headline text-2xl font-medium">
@@ -279,8 +278,8 @@ export const CommunitySection: React.FC<{
         </p>
       </article>
 
-      <article className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-2">
-        <span className="text-xs text-light-tertiary dark:text-dark-tertiary">
+      <article className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 flex flex-col gap-2 shadow-xs">
+        <span className="text-xs font-medium text-light-tertiary dark:text-dark-tertiary">
           Etapa 5 · Lienzo multicapa
         </span>
         <h2 className="font-headline text-2xl font-medium">
@@ -293,7 +292,7 @@ export const CommunitySection: React.FC<{
       </article>
     </div>
 
-    <div className="flex flex-wrap items-center justify-between gap-3 p-5 rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant">
+    <div className="flex flex-wrap items-center justify-between gap-3 p-6 rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shadow-xs">
       <span className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono tabular-nums">
         Tienes {projectCount} {projectCount === 1 ? 'obra' : 'obras'}{' '}
         {isSignedIn
@@ -303,7 +302,7 @@ export const CommunitySection: React.FC<{
       <button
         type="button"
         onClick={() => onNavigate('biblioteca')}
-        className="px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium"
+        className="px-5 py-2.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium"
       >
         Ver mi biblioteca
       </button>
@@ -358,9 +357,9 @@ export const ProfileSection: React.FC<{
     cloud.profileMeta.accountStatus === 'archived_old_book';
 
   return (
-    <div className="max-w-3xl w-full mx-auto flex flex-col gap-6">
+    <div className="max-w-3xl w-full mx-auto flex flex-col gap-7 py-1">
       {isArchived && (
-        <div className="rounded-xl border border-accent-gold/50 bg-accent-gold/10 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-3xl border border-accent-gold/50 bg-accent-gold/10 p-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <BookOpen className="w-5 h-5 text-accent-gold shrink-0 mt-0.5" />
             <div className="min-w-0">
@@ -377,7 +376,7 @@ export const ProfileSection: React.FC<{
             type="button"
             disabled={cloud.authBusy || !cloud.isOnline}
             onClick={() => cloud.onToggleArchive('active')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium shrink-0 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium shrink-0 disabled:opacity-50"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reactivar cuenta
@@ -385,22 +384,24 @@ export const ProfileSection: React.FC<{
         </div>
       )}
 
-      <section className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-6 flex flex-col gap-5">
+      {/* Tarjeta principal de perfil limpia */}
+      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-6 sm:p-7 flex flex-col gap-5 shadow-xs">
         {!editing ? (
-          <div className="flex flex-col sm:flex-row items-center gap-5">
+          <div className="flex flex-col items-center text-center gap-4">
             {profile.avatar ? (
               <img
                 src={profile.avatar}
                 alt={displayName}
                 referrerPolicy="no-referrer"
-                className="w-20 h-20 rounded-full object-cover shrink-0 border border-light-outline-variant dark:border-dark-outline-variant"
+                className="w-24 h-24 rounded-full object-cover shrink-0 border-2 border-accent-gold/60"
               />
             ) : (
-              <div className="w-20 h-20 rounded-full bg-accent-gold text-light-on-primary-container text-3xl font-headline font-semibold flex items-center justify-center shrink-0">
+              <div className="w-24 h-24 rounded-full bg-accent-gold text-light-on-primary-container text-3xl font-headline font-semibold flex items-center justify-center shrink-0">
                 {displayName[0].toUpperCase()}
               </div>
             )}
-            <div className="flex flex-col gap-1.5 flex-1 text-center sm:text-left min-w-0">
+
+            <div className="flex flex-col gap-1 max-w-md">
               <h1 className="font-headline text-3xl font-medium truncate">
                 {displayName}
               </h1>
@@ -412,23 +413,13 @@ export const ProfileSection: React.FC<{
                     ? ' · Sincronizado en la nube'
                     : ' · Perfil local editable'}
               </p>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 pt-1 text-xs font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <span>{data.p.length} obras</span>
-                <span>·</span>
-                <span>{totalWords.toLocaleString('es')} palabras</span>
-                <span>·</span>
-                <span>{data.x.personajes.length} personajes</span>
-                <span>·</span>
-                <span>
-                  Racha: {streakDays} {streakDays === 1 ? 'día' : 'días'}
-                </span>
-              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={startEdit}
-                className="px-4 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+                className="px-4 py-2 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold transition-colors"
               >
                 Editar perfil
               </button>
@@ -440,14 +431,14 @@ export const ProfileSection: React.FC<{
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium disabled:opacity-50"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  Google
+                  Conectar Google
                 </button>
               ) : (
                 <button
                   type="button"
                   disabled={cloud.authBusy}
                   onClick={cloud.onSignOut}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   Salir
@@ -478,7 +469,7 @@ export const ProfileSection: React.FC<{
                       (src) => setDraft({ ...draft, avatar: src })
                     )
                   }
-                  className="px-3.5 py-1.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium"
+                  className="px-4 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium"
                 >
                   {draft.avatar ? 'Cambiar foto' : 'Subir foto'}
                 </button>
@@ -505,7 +496,7 @@ export const ProfileSection: React.FC<{
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   placeholder="Tu nombre o seudónimo"
-                  className="rounded-lg bg-transparent border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                  className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2.5 text-sm"
                 />
               </label>
               <label className="flex flex-col gap-1 text-sm">
@@ -520,7 +511,7 @@ export const ProfileSection: React.FC<{
                     setDraft({ ...draft, handle: e.target.value })
                   }
                   placeholder="tu_usuario"
-                  className="rounded-lg bg-transparent border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                  className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2.5 text-sm"
                 />
               </label>
             </div>
@@ -535,7 +526,7 @@ export const ProfileSection: React.FC<{
                 value={draft.bio}
                 onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
                 placeholder="Qué géneros escribes, qué universos estás construyendo…"
-                className="rounded-lg bg-transparent border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 text-sm"
+                className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2.5 text-sm"
               />
             </label>
 
@@ -543,13 +534,13 @@ export const ProfileSection: React.FC<{
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                className="px-4 py-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium"
+                className="px-4 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium"
+                className="px-5 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium"
               >
                 Guardar perfil
               </button>
@@ -557,10 +548,53 @@ export const ProfileSection: React.FC<{
           </form>
         )}
       </section>
+      {/* Cuadrícula limpia de estadísticas (2x2 en móvil, 4 columnas en escritorio) */}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Estadísticas
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+          <div className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 flex flex-col items-center text-center gap-1 shadow-xs">
+            <span className="font-headline text-2xl font-semibold tabular-nums">
+              {streakDays} {streakDays === 1 ? 'día' : 'días'}
+            </span>
+            <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Racha actual
+            </span>
+          </div>
+
+          <div className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 flex flex-col items-center text-center gap-1 shadow-xs">
+            <span className="font-headline text-2xl font-semibold tabular-nums">
+              {totalWords.toLocaleString('es')}
+            </span>
+            <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Palabras totales
+            </span>
+          </div>
+
+          <div className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 flex flex-col items-center text-center gap-1 shadow-xs">
+            <span className="font-headline text-2xl font-semibold tabular-nums">
+              {data.p.length}
+            </span>
+            <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Obras
+            </span>
+          </div>
+
+          <div className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 flex flex-col items-center text-center gap-1 shadow-xs">
+            <span className="font-headline text-2xl font-semibold tabular-nums">
+              {data.x.personajes.length}
+            </span>
+            <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Personajes
+            </span>
+          </div>
+        </div>
+      </section>
 
       {/* Cuadrícula de obras reales */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
           Tus obras ({data.p.length})
         </h2>
         {data.p.length === 0 ? (
@@ -568,13 +602,13 @@ export const ProfileSection: React.FC<{
             Cuando crees obras aparecerán aquí.
           </p>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             {data.p.map((p, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => onOpenProject(idx)}
-                className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden text-left hover:border-accent-gold transition-colors flex flex-col"
+                className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden text-left hover:border-accent-gold transition-colors flex flex-col shadow-xs"
               >
                 {p.cover ? (
                   <img
@@ -583,11 +617,11 @@ export const ProfileSection: React.FC<{
                     className="w-full aspect-[3/4] object-cover"
                   />
                 ) : (
-                  <div className="w-full aspect-[3/4] bg-gradient-to-br from-accent-gold to-[#9C8FD6] p-4 flex items-center justify-center text-center font-headline text-xl font-medium text-black">
+                  <div className="w-full aspect-[3/4] bg-gradient-to-br from-accent-gold to-light-primary-container p-4 flex items-center justify-center text-center font-headline text-xl font-medium text-light-on-primary-container">
                     {p.t || 'Sin título'}
                   </div>
                 )}
-                <div className="p-3">
+                <div className="p-3.5">
                   <div className="font-headline text-base font-medium truncate">
                     {p.t || 'Sin título'}
                   </div>
@@ -604,9 +638,9 @@ export const ProfileSection: React.FC<{
   );
 };
 
-const PALETTES: { id: PaletteId; label: string; tagline: string }[] = [
-  { id: 'nans', label: 'Nans', tagline: 'Lavanda suave y tinta violeta' },
-  { id: 'nanto', label: 'NANTO', tagline: 'Papel clásico y dorado editorial' },
+const PALETTES: { id: PaletteId; label: string }[] = [
+  { id: 'nans', label: 'Nans' },
+  { id: 'nanto', label: 'NANTO' },
 ];
 
 /* ---------- 10. CONFIGURACIÓN ---------- */
@@ -675,22 +709,32 @@ export const SettingsSection: React.FC<{
     cloud.profileMeta.accountStatus === 'archived_old_book';
 
   return (
-    <div className="max-w-3xl w-full mx-auto flex flex-col gap-5">
-      <h1 className="font-headline text-3xl sm:text-4xl font-medium">
-        Ajustes
-      </h1>
+    <div className="max-w-3xl w-full mx-auto flex flex-col gap-6 py-1">
+      <header className="flex flex-col gap-1">
+        <h1 className="font-headline text-3xl sm:text-4xl font-medium tracking-tight">
+          Ajustes
+        </h1>
+        <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Apariencia, meta diaria, respaldos y cuenta.
+        </p>
+      </header>
 
-      {/* Apariencia estilo Minou */}
-      <section className="flex flex-col gap-3.5">
-        <h2 className="font-title text-base font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Apariencia
-        </h2>
+      {/* Apariencia limpia (sin vaso ni vista previa morada) */}
+      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-col gap-4 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-title text-xs font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Apariencia
+          </h2>
+          <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {currentPaletteMeta.label}
+          </span>
+        </div>
 
         {/* Selector segmentado de 3 modos: Sistema / Claro / Oscuro */}
         <div
           role="group"
           aria-label="Modo de brillo"
-          className="grid grid-cols-3 p-1.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant"
+          className="grid grid-cols-3 p-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70"
         >
           {(
             [
@@ -707,30 +751,31 @@ export const SettingsSection: React.FC<{
                 aria-label={label}
                 aria-pressed={active}
                 onClick={() => onChangeThemeModePref(id)}
-                className={`h-11 rounded-full flex items-center justify-center transition-all ${
+                className={`h-10 rounded-full flex items-center justify-center gap-1.5 text-xs font-medium transition-all ${
                   active
-                    ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm'
-                    : 'text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high/60 dark:hover:bg-dark-surface-container-high/60'
+                    ? 'bg-accent-gold text-light-on-primary-container shadow-xs'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
                 }`}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-4 h-4" />
+                <span className="hidden sm:inline">{label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Selector de paleta tipo píldora: < Nans > */}
-        <div className="h-12 px-3 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-between shadow-sm">
+        {/* Selector de paleta tipo píldora: < Nans / NANTO > */}
+        <div className="h-12 px-3 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 flex items-center justify-between">
           <button
             type="button"
             aria-label="Tema anterior"
             onClick={() => cyclePalette(-1)}
-            className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+            className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
 
-          <span className="font-title text-sm sm:text-base font-medium tracking-wide">
+          <span className="font-title text-sm font-semibold">
             {currentPaletteMeta.label}
           </span>
 
@@ -738,88 +783,15 @@ export const SettingsSection: React.FC<{
             type="button"
             aria-label="Siguiente tema"
             onClick={() => cyclePalette(1)}
-            className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+            className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
         </div>
-
-        {/* Tarjeta central de vista previa del tema */}
-        <div className="flex flex-col items-center justify-center py-2">
-          <div className="w-40 h-44 rounded-3xl bg-light-primary-container/65 dark:bg-dark-primary-container/35 border border-light-outline-variant dark:border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-4 shadow-sm transition-colors">
-            {palette === 'nans' ? (
-              <svg
-                viewBox="0 0 120 130"
-                className="w-24 h-24"
-                aria-hidden="true"
-              >
-                {/* Orejas */}
-                <path
-                  d="M34 42 C24 20, 44 16, 48 34 Z"
-                  fill="#4A2E70"
-                  stroke="#3A215A"
-                  strokeWidth="3"
-                />
-                <path
-                  d="M86 42 C96 20, 76 16, 72 34 Z"
-                  fill="#4A2E70"
-                  stroke="#3A215A"
-                  strokeWidth="3"
-                />
-                {/* Cabeza / crema */}
-                <path
-                  d="M30 50 Q30 28 60 28 Q90 28 90 50 L86 58 L34 58 Z"
-                  fill="#FBF7FF"
-                  stroke="#5B3B85"
-                  strokeWidth="3.5"
-                />
-                {/* Ojos */}
-                <circle cx="47" cy="45" r="7" fill="#CDB4F3" stroke="#5B3B85" strokeWidth="2.5" />
-                <circle cx="73" cy="45" r="7" fill="#CDB4F3" stroke="#5B3B85" strokeWidth="2.5" />
-                <circle cx="45" cy="43" r="2" fill="#FFFFFF" />
-                <circle cx="71" cy="43" r="2" fill="#FFFFFF" />
-                {/* Vaso */}
-                <path
-                  d="M35 58 L85 58 L80 112 Q79 118 72 118 L48 118 Q41 118 40 112 Z"
-                  fill="#E8D8FC"
-                  stroke="#5B3B85"
-                  strokeWidth="3.5"
-                />
-                <path
-                  d="M41 72 L79 72 L76 108 Q75 112 70 112 L50 112 Q45 112 44 108 Z"
-                  fill="#C49FF2"
-                />
-              </svg>
-            ) : (
-              <svg
-                viewBox="0 0 120 130"
-                className="w-24 h-24"
-                aria-hidden="true"
-              >
-                <rect
-                  x="28"
-                  y="24"
-                  width="64"
-                  height="82"
-                  rx="10"
-                  fill="#F5E183"
-                  stroke="#6C5E0A"
-                  strokeWidth="3.5"
-                />
-                <line x1="42" y1="46" x2="78" y2="46" stroke="#6C5E0A" strokeWidth="3" strokeLinecap="round" />
-                <line x1="42" y1="60" x2="74" y2="60" stroke="#6C5E0A" strokeWidth="3" strokeLinecap="round" />
-                <line x1="42" y1="74" x2="66" y2="74" stroke="#6C5E0A" strokeWidth="3" strokeLinecap="round" />
-              </svg>
-            )}
-            <span className="text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant text-center leading-tight">
-              {currentPaletteMeta.tagline}
-            </span>
-          </div>
-        </div>
       </section>
 
       {/* Cuenta y sincronización en la nube (Firebase) */}
-      <section className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-4">
+      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-col gap-4 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="font-title text-base font-semibold flex items-center gap-2">
@@ -844,7 +816,7 @@ export const SettingsSection: React.FC<{
                   type="button"
                   disabled={cloud.authBusy || !cloud.isOnline}
                   onClick={cloud.onSyncNow}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium disabled:opacity-50"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   Sincronizar ahora
@@ -853,7 +825,7 @@ export const SettingsSection: React.FC<{
                   type="button"
                   disabled={cloud.authBusy}
                   onClick={cloud.onSignOut}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   Cerrar sesión
@@ -864,7 +836,7 @@ export const SettingsSection: React.FC<{
                 type="button"
                 disabled={cloud.authBusy || !cloud.isOnline}
                 onClick={cloud.onSignIn}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium disabled:opacity-50"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 Iniciar sesión con Google
@@ -874,7 +846,7 @@ export const SettingsSection: React.FC<{
         </div>
 
         {cloud.authError && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-light-on-surface dark:text-dark-on-surface flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs text-light-on-surface dark:text-dark-on-surface flex flex-wrap items-center justify-between gap-2">
             <span>{cloud.authError}</span>
             {cloud.isQuotaError && (
               <a
@@ -891,12 +863,12 @@ export const SettingsSection: React.FC<{
       </section>
 
       {/* Modo sin conexión e instalación PWA */}
-      <section className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+        <div className="min-w-0 flex-1">
           <h2 className="font-title text-base font-semibold">
             Aplicación instalable y modo sin conexión (PWA)
           </h2>
-          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
             Instala NANTO en tu escritorio o móvil para escribir sin internet.
             Los cambios se sincronizan al recuperar la conexión.
           </p>
@@ -905,12 +877,12 @@ export const SettingsSection: React.FC<{
       </section>
 
       {/* Meta diaria */}
-      <section className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-3">
+      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-col gap-3.5 shadow-xs">
         <div>
           <h2 className="font-title text-base font-semibold">
             Meta diaria de palabras
           </h2>
-          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
             Define cuántas palabras quieres escribir cada día.
           </p>
         </div>
@@ -920,10 +892,10 @@ export const SettingsSection: React.FC<{
               key={preset}
               type="button"
               onClick={() => onSetGoal(preset)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-mono tabular-nums font-medium transition-colors ${
+              className={`px-4 py-1.5 rounded-full text-xs font-mono tabular-nums font-medium transition-colors ${
                 goal === preset
                   ? 'bg-accent-gold text-light-on-primary-container'
-                  : 'border border-light-outline-variant dark:border-dark-outline-variant'
+                  : 'bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold'
               }`}
             >
               {preset.toLocaleString('es')} pal.
@@ -933,12 +905,12 @@ export const SettingsSection: React.FC<{
       </section>
 
       {/* Copias de seguridad (JSON y Markdown) */}
-      <section className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+        <div className="min-w-0 flex-1">
           <h2 className="font-title text-base font-semibold">
             Copias de seguridad
           </h2>
-          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
             Descarga tu respaldo completo en JSON (compatible con NANTO) o todos
             tus manuscritos en un solo archivo Markdown.
           </p>
@@ -947,7 +919,7 @@ export const SettingsSection: React.FC<{
           <button
             type="button"
             onClick={handleDownloadJson}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             Descargar .json
@@ -955,7 +927,7 @@ export const SettingsSection: React.FC<{
           <button
             type="button"
             onClick={handleDownloadMarkdown}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             Exportar .md
@@ -964,7 +936,7 @@ export const SettingsSection: React.FC<{
       </section>
 
       {/* Archivo temporal por inactividad («libro viejo») */}
-      <section className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-col gap-3">
+      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-col gap-3 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <h2 className="font-title text-base font-semibold flex items-center gap-2">
@@ -977,7 +949,7 @@ export const SettingsSection: React.FC<{
               jamás tus obras ni capítulos. Puedes reactivarlo en un clic.
             </p>
             {cloud.isSignedIn && (
-              <div className="text-xs font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              <div className="text-xs font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2.5 flex flex-wrap gap-x-4 gap-y-1">
                 <span>
                   Estado: {isArchived ? 'Libro viejo (archivado)' : 'Activa'}
                 </span>
@@ -1003,10 +975,10 @@ export const SettingsSection: React.FC<{
                   isArchived ? 'active' : 'archived_old_book'
                 )
               }
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium shrink-0 disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium shrink-0 disabled:opacity-50 transition-colors ${
                 isArchived
                   ? 'bg-accent-gold text-light-on-primary-container'
-                  : 'border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+                  : 'bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold'
               }`}
             >
               {isArchived ? (
@@ -1026,12 +998,12 @@ export const SettingsSection: React.FC<{
       </section>
 
       {/* Zona de reinicio local */}
-      <section className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant p-5 flex flex-wrap items-center justify-between gap-4">
+      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div>
           <h2 className="font-title text-base font-semibold">
             Reiniciar datos locales
           </h2>
-          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
             Descarga un respaldo antes si deseas conservar tus manuscritos.
           </p>
         </div>
@@ -1046,10 +1018,10 @@ export const SettingsSection: React.FC<{
             onResetAll();
           }}
           onBlur={() => setConfirmReset(false)}
-          className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors ${
+          className={`px-4 py-2 rounded-full text-xs font-medium transition-colors ${
             confirmReset
               ? 'bg-red-600 text-white'
-              : 'border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
+              : 'bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
           }`}
         >
           {confirmReset

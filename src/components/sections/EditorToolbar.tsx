@@ -7,6 +7,7 @@ import {
   ArrowDown,
   ArrowUp,
   BarChart3,
+  BookA,
   Bold,
   BookOpen,
   CheckCheck,
@@ -26,7 +27,6 @@ import {
   Italic,
   Keyboard,
   LayoutGrid,
-  MessageSquarePlus,
   Minus,
   Pilcrow,
   Plus,
@@ -144,34 +144,29 @@ interface ToolMeta {
   icon: React.ReactNode;
 }
 
-// Minimalista y sin saturar al escribir (solo lo esencial)
+// Igual que la captura 1 (con teclado): Deshacer, Rehacer, Personaje, B, /, H, Símbolos
 const WRITING_TOOLS: ToolId[] = [
   'undo',
+  'redo',
   'dialogue',
   'bold',
   'italic',
+  'h1',
   'symbols',
-  'paragraph',
 ];
 
-// Más completo cuando no estás escribiendo
+// Igual que la captura 2 (sin teclado): Personaje, Aa, Párrafo, Revisar/Diccionario, Archivo/Estadísticas
 const IDLE_TOOLS: ToolId[] = [
-  'paragraph',
   'dialogue',
-  'bold',
-  'italic',
-  'image',
-  'pin',
-  'alignCenter',
-  'indent',
-  'find',
+  'fontUp',
+  'paragraph',
+  'review',
   'archive',
-  'read',
 ];
 
-const STORAGE_WRITING_KEY = 'nanto_toolbar_writing_v2';
-const STORAGE_IDLE_KEY = 'nanto_toolbar_idle_v2';
-const STORAGE_DOCK_KEY = 'nanto_toolbar_dock_v2';
+const STORAGE_WRITING_KEY = 'nanto_toolbar_writing_v3';
+const STORAGE_IDLE_KEY = 'nanto_toolbar_idle_v3';
+const STORAGE_DOCK_KEY = 'nanto_toolbar_dock_v3';
 
 const SYMBOL_ITEMS = [
   { label: '—', title: 'Raya de diálogo o inciso', before: '— ' },
@@ -366,172 +361,172 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       dialogue: {
         id: 'dialogue',
         label: 'Diálogo de personaje',
-        icon: <MessageSquarePlus className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <UserPlus className="w-4 h-4" strokeWidth={2} />,
       },
       narrator: {
         id: 'narrator',
         label: 'Línea de narrador',
-        icon: <UserPlus className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <UserPlus className="w-4 h-4" strokeWidth={1.8} />,
       },
       paragraph: {
         id: 'paragraph',
         label: 'Nuevo párrafo',
-        icon: <Pilcrow className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Pilcrow className="w-4 h-4" strokeWidth={2} />,
       },
       separator: {
         id: 'separator',
         label: 'Separador de escena',
-        icon: <Sparkles className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Sparkles className="w-4 h-4" strokeWidth={1.8} />,
       },
       image: {
         id: 'image',
         label: 'Insertar imagen',
-        icon: <ImageIcon className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <ImageIcon className="w-4 h-4" strokeWidth={1.8} />,
       },
       pin: {
         id: 'pin',
         label: 'Nota adhesiva',
-        icon: <StickyNote className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <StickyNote className="w-4 h-4" strokeWidth={1.8} />,
       },
       bold: {
         id: 'bold',
         label: 'Negrita',
-        icon: <Bold className="w-4 h-4" strokeWidth={2} />,
+        icon: <span className="text-sm font-serif font-semibold leading-none">B</span>,
       },
       italic: {
         id: 'italic',
         label: 'Cursiva',
-        icon: <Italic className="w-4 h-4" strokeWidth={1.8} />,
+        icon: <span className="text-sm font-serif italic leading-none">/</span>,
       },
       strike: {
         id: 'strike',
         label: 'Tachado',
-        icon: <Strikethrough className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Strikethrough className="w-4 h-4" strokeWidth={1.8} />,
       },
       h1: {
         id: 'h1',
-        label: 'Título principal',
-        icon: <Heading1 className="w-4 h-4" strokeWidth={1.65} />,
+        label: 'Título o encabezado',
+        icon: <span className="text-sm font-serif font-semibold leading-none">H</span>,
       },
       h2: {
         id: 'h2',
         label: 'Subtítulo',
-        icon: <Heading2 className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Heading2 className="w-4 h-4" strokeWidth={1.8} />,
       },
       quote: {
         id: 'quote',
         label: 'Cita',
-        icon: <Quote className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Quote className="w-4 h-4" strokeWidth={1.8} />,
       },
       alignLeft: {
         id: 'alignLeft',
         label: 'Alinear izquierda',
-        icon: <AlignLeft className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <AlignLeft className="w-4 h-4" strokeWidth={1.8} />,
       },
       alignCenter: {
         id: 'alignCenter',
         label: 'Centrar bloque',
-        icon: <AlignCenter className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <AlignCenter className="w-4 h-4" strokeWidth={1.8} />,
       },
       alignRight: {
         id: 'alignRight',
         label: 'Alinear derecha',
-        icon: <AlignRight className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <AlignRight className="w-4 h-4" strokeWidth={1.8} />,
       },
       alignJustify: {
         id: 'alignJustify',
         label: 'Justificar bloque',
-        icon: <AlignJustify className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <AlignJustify className="w-4 h-4" strokeWidth={1.8} />,
       },
       indent: {
         id: 'indent',
         label: 'Sangría de párrafo',
-        icon: <IndentIncrease className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <IndentIncrease className="w-4 h-4" strokeWidth={1.8} />,
       },
       symbols: {
         id: 'symbols',
         label: 'Símbolos',
-        icon: <Keyboard className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Keyboard className="w-4 h-4" strokeWidth={1.9} />,
       },
       dupBlock: {
         id: 'dupBlock',
         label: 'Duplicar bloque',
-        icon: <Copy className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Copy className="w-4 h-4" strokeWidth={1.8} />,
       },
       moveUp: {
         id: 'moveUp',
         label: 'Subir bloque',
-        icon: <ArrowUp className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <ArrowUp className="w-4 h-4" strokeWidth={1.8} />,
       },
       moveDown: {
         id: 'moveDown',
         label: 'Bajar bloque',
-        icon: <ArrowDown className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <ArrowDown className="w-4 h-4" strokeWidth={1.8} />,
       },
       delBlock: {
         id: 'delBlock',
         label: 'Quitar bloque o voz',
-        icon: <Trash2 className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Trash2 className="w-4 h-4" strokeWidth={1.8} />,
       },
       undo: {
         id: 'undo',
         label: 'Deshacer',
-        icon: <Undo2 className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Undo2 className="w-4 h-4" strokeWidth={2} />,
       },
       redo: {
         id: 'redo',
         label: 'Rehacer',
-        icon: <Redo2 className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Redo2 className="w-4 h-4" strokeWidth={2} />,
       },
       fontDown: {
         id: 'fontDown',
         label: 'Reducir letra',
-        icon: <Minus className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Minus className="w-4 h-4" strokeWidth={1.8} />,
       },
       fontUp: {
         id: 'fontUp',
-        label: 'Aumentar letra',
-        icon: <Plus className="w-4 h-4" strokeWidth={1.65} />,
+        label: 'Tamaño y formato',
+        icon: <span className="text-xs font-serif font-semibold tracking-tight leading-none">Aa</span>,
       },
       centerMode: {
         id: 'centerMode',
         label: 'Enfoque centrado',
-        icon: <Crosshair className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Crosshair className="w-4 h-4" strokeWidth={1.8} />,
       },
       find: {
         id: 'find',
         label: 'Buscar y reemplazar',
-        icon: <Replace className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Replace className="w-4 h-4" strokeWidth={1.8} />,
       },
       archive: {
         id: 'archive',
-        label: 'Archivo e historial',
-        icon: <BarChart3 className="w-4 h-4" strokeWidth={1.65} />,
+        label: 'Estadísticas y archivo',
+        icon: <BarChart3 className="w-4 h-4" strokeWidth={2} />,
       },
       copy: {
         id: 'copy',
         label: 'Copiar capítulo',
-        icon: <Copy className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Copy className="w-4 h-4" strokeWidth={1.8} />,
       },
       exportTxt: {
         id: 'exportTxt',
         label: 'Exportar .TXT',
-        icon: <Download className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <Download className="w-4 h-4" strokeWidth={1.8} />,
       },
       notes: {
         id: 'notes',
         label: 'Notas del capítulo',
-        icon: <FileText className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <FileText className="w-4 h-4" strokeWidth={1.8} />,
       },
       review: {
         id: 'review',
-        label: 'Revisar estilo',
-        icon: <CheckCheck className="w-4 h-4" strokeWidth={1.65} />,
+        label: 'Diccionario y estilo',
+        icon: <BookA className="w-4 h-4" strokeWidth={2} />,
       },
       read: {
         id: 'read',
         label: 'Modo lectura',
-        icon: <BookOpen className="w-4 h-4" strokeWidth={1.65} />,
+        icon: <BookOpen className="w-4 h-4" strokeWidth={1.8} />,
       },
     }),
     []
@@ -669,8 +664,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     });
   };
 
-  const runTool = (id: ToolId) => {
-    switch (id) {
+  const runTool = (id: ToolId)
+switch (id) {
       case 'dialogue':
         setManageOpen(false);
         onChangeExtraPanel(extraPanel === 'who' ? 'none' : 'who');
@@ -809,8 +804,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       : effectiveDock === 'left'
         ? 'fixed left-2 sm:left-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-start gap-1.5 pointer-events-none'
         : isWriting
-          ? 'fixed bottom-2 left-1/2 -translate-x-1/2 z-30 w-[min(90vw,24rem)] flex flex-col items-center pointer-events-none'
-          : 'fixed bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[min(94vw,36rem)] flex flex-col items-center pointer-events-none';
+          ? 'fixed bottom-2 left-1/2 -translate-x-1/2 z-30 w-[min(92vw,24.5rem)] flex flex-col items-center pointer-events-none'
+          : 'fixed bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[min(92vw,22rem)] flex flex-col items-center pointer-events-none';
 
   const panelBtn =
     'px-2.5 py-1 rounded-full text-[11px] font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 hover:border-accent-gold transition-colors disabled:opacity-35';
@@ -818,7 +813,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     'px-2.5 py-1 rounded-full text-[11px] font-medium bg-accent-gold text-light-on-primary-container hover:opacity-90 transition-opacity';
 
   return (
-    <div className={containerPositionClass}>
+    <div key={isWriting ? 'bar-writing' : 'bar-idle'} className={containerPositionClass}>
       {extraPanel === 'archive' && (
         <div className="pointer-events-auto w-full max-w-sm flex flex-col gap-1 p-3 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-lg mb-1.5">
           <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-light-outline-variant/45 dark:border-dark-outline-variant/45">
@@ -1126,15 +1121,15 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         </div>
       )}
 
-      {/* BARRA SERENA: sin saturación al escribir */}
+      {/* CÁPSULA COMPACTA ESTILO CAPTURAS */}
       <div
-        className={`pointer-events-auto relative border backdrop-blur-sm flex transition-colors ${
+        className={`pointer-events-auto relative border backdrop-blur-md flex transition-colors ${
           isWriting
-            ? 'p-1 gap-1 border-light-outline-variant/40 dark:border-dark-outline-variant/40 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 opacity-90'
-            : 'p-1 gap-0.5 border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 shadow-xs'
+            ? 'p-1.5 gap-1 border-light-outline-variant/55 dark:border-dark-outline-variant/55 bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 shadow-sm'
+            : 'p-1.5 gap-1.5 border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 shadow-sm'
         } ${
           isSideDock
-            ? 'flex-col max-h-[72vh] w-9 rounded-2xl items-center'
+            ? 'flex-col max-h-[72vh] w-10 rounded-2xl items-center'
             : 'items-center w-full max-w-full rounded-full'
         }`}
       >
@@ -1164,12 +1159,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           onClickCapture={handleClickCapture}
           className={
             isSideDock
-              ? 'flex-1 min-h-0 flex flex-col items-center gap-0.5 overflow-y-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing'
+              ? 'flex-1 min-h-0 flex flex-col items-center gap-1 overflow-y-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing'
               : expanded
                 ? 'flex-1 flex flex-wrap items-center justify-center gap-1 py-0.5 px-1'
-                : isWriting
-                  ? 'flex-1 min-w-0 flex items-center justify-around gap-0.5 overflow-x-auto no-scrollbar px-1'
-                  : 'flex-1 min-w-0 flex items-center justify-between gap-0.5 overflow-x-auto no-scrollbar px-0.5 cursor-grab active:cursor-grabbing'
+                : 'flex-1 min-w-0 flex items-center justify-evenly gap-1 overflow-x-auto no-scrollbar px-0.5'
           }
         >
           {activeTools.map((t) => {
@@ -1185,11 +1178,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                 disabled={disabled}
                 onPointerDown={keepFocus}
                 onClick={() => runTool(t.id)}
-                className={`w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 transition-colors ${
+                className={`w-9 h-9 inline-flex items-center justify-center rounded-xl shrink-0 transition-colors ${
                   active
-                    ? 'bg-accent-gold/85 text-light-on-primary-container'
-                    : 'text-light-on-surface/85 dark:text-dark-on-surface/85 hover:bg-light-surface/80 dark:hover:bg-dark-surface/80'
-                } disabled:opacity-25 disabled:pointer-events-none`}
+                    ? 'bg-accent-gold text-light-on-primary-container'
+                    : 'text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface dark:hover:bg-dark-surface'
+                } disabled:opacity-30 disabled:pointer-events-none`}
               >
                 {t.icon}
               </button>

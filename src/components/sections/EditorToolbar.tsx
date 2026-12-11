@@ -8,9 +8,7 @@ import {
   ArrowUp,
   BarChart3,
   BookA,
-  Bold,
   BookOpen,
-  CheckCheck,
   ChevronLeft,
   ChevronRight,
   Columns2,
@@ -19,17 +17,14 @@ import {
   Download,
   FileCode2,
   FileText,
-  Heading1,
   Heading2,
   History,
   Image as ImageIcon,
   IndentIncrease,
-  Italic,
   Keyboard,
   LayoutGrid,
   Minus,
   Pilcrow,
-  Plus,
   Quote,
   Redo2,
   Replace,
@@ -101,7 +96,6 @@ export interface EditorToolbarProps {
   onOpenReview: () => void;
   onOpenRead: () => void;
 }
-
 type ToolId =
   | 'dialogue'
   | 'narrator'
@@ -144,7 +138,6 @@ interface ToolMeta {
   icon: React.ReactNode;
 }
 
-// Igual que la captura 1 (con teclado): Deshacer, Rehacer, Personaje, B, /, H, Símbolos
 const WRITING_TOOLS: ToolId[] = [
   'undo',
   'redo',
@@ -155,7 +148,6 @@ const WRITING_TOOLS: ToolId[] = [
   'symbols',
 ];
 
-// Igual que la captura 2 (sin teclado): Personaje, Aa, Párrafo, Revisar/Diccionario, Archivo/Estadísticas
 const IDLE_TOOLS: ToolId[] = [
   'dialogue',
   'fontUp',
@@ -243,7 +235,6 @@ function readDockMode(): DockMode {
     return 'bottom';
   }
 }
-
 export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   isWriting = false,
   activeBlock,
@@ -486,7 +477,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       fontUp: {
         id: 'fontUp',
         label: 'Tamaño y formato',
-        icon: <span className="text-xs font-serif font-semibold tracking-tight leading-none">Aa</span>,
+        icon: (
+          <span className="text-xs font-serif font-semibold tracking-tight leading-none">
+            Aa
+          </span>
+        ),
       },
       centerMode: {
         id: 'centerMode',
@@ -531,8 +526,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     }),
     []
   );
-
-  const activeTools = useMemo(
+    const activeTools = useMemo(
     () => currentIds.map((id) => allTools[id]).filter(Boolean),
     [currentIds, allTools]
   );
@@ -664,8 +658,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     });
   };
 
-  const runTool = (id: ToolId)
-switch (id) {
+  const runTool = (id: ToolId) => {
+    switch (id) {
       case 'dialogue':
         setManageOpen(false);
         onChangeExtraPanel(extraPanel === 'who' ? 'none' : 'who');
@@ -774,7 +768,6 @@ switch (id) {
         return;
     }
   };
-
   const isToolActive = (id: ToolId): boolean => {
     if (id === 'dialogue' && extraPanel === 'who') return true;
     if (id === 'symbols' && extraPanel === 'symbols') return true;
@@ -1121,7 +1114,6 @@ switch (id) {
         </div>
       )}
 
-      {/* CÁPSULA COMPACTA ESTILO CAPTURAS */}
       <div
         className={`pointer-events-auto relative border backdrop-blur-md flex transition-colors ${
           isWriting

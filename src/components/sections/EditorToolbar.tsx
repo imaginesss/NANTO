@@ -1144,3 +1144,4 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             onPointerDown={keepFocus}
             onClick={() => scrollByAmount(-180)}
             className="w-7 h-7 inline-flex items-center justify-center rounded-full shrink-0 hover:bg-light-surface dark:hover:bg-dark-surface"
+      >

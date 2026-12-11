@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import {
+  getGeminiApiKey,
+  saveGeminiApiKey,
+  removeGeminiApiKey,
+} from '../../lib/aiConfig';
+import {
   Check,
   Copy,
   Loader2,
@@ -83,16 +88,16 @@ const COUNCIL_SEATS_CONFIG = [
 ] as const;
 
 function getGeminiClient(): GoogleGenAI {
-  const rawKey = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
-  const apiKey = rawKey?.trim();
+  const apiKey = getGeminiApiKey();
+
   if (!apiKey) {
     throw new Error(
-      'Falta configurar VITE_GEMINI_API_KEY en tu archivo de entorno (.env).'
+      'Configura tu API Key de Gemini en los ajustes de NANTO.'
     );
   }
+
   return new GoogleGenAI({ apiKey });
 }
-
 async function generateWithGemini(
   prompt: string,
   systemInstruction?: string

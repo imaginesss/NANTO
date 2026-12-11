@@ -98,20 +98,25 @@ function getGeminiClient(): GoogleGenAI {
 
   return new GoogleGenAI({ apiKey });
 }
+
 async function generateWithGemini(
   prompt: string,
   systemInstruction?: string
 ): Promise<string> {
   const ai = getGeminiClient();
+
   const response = await ai.models.generateContent({
     model: GEMINI_MODEL,
     contents: prompt,
     config: systemInstruction ? { systemInstruction } : undefined,
   });
+
   const out = response.text?.trim();
+
   if (!out) {
     throw new Error('Gemini no devolvió una respuesta de texto.');
   }
+
   return out;
 }
 
@@ -121,43 +126,89 @@ export const AISectionView: React.FC<{
   currentChapter: Chapter | null;
   onNavigate: (section: SectionId) => void;
 }> = ({ data, currentProject, currentChapter, onNavigate }) => {
-  const [subTab, setSubTab] = useState<'corrector' | 'catalogo' | 'consejo'>(
-    'corrector'
-  );
+  const [subTab, setSubTab] = useState<
+    'corrector' | 'catalogo' | 'consejo'
+  >('corrector');
 
-  const hasApiKey = Boolean(
-    (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim()
-  );
-
+  // Estado del capítulo seleccionado
   const [chapterIdx, setChapterIdx] = useState<number>(data.ch || 0);
 
+  // Estado de la API Key
+  const [hasApiKey, setHasApiKey] = useState(
+    () => Boolean(getGeminiApiKey())
+  );
+
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [keyMessage, setKeyMessage] = useState('');
+
+  const handleSaveApiKey = () => {
+    try {
+      const key = apiKeyInput.trim();
+
+      if (!key) {
+        setKeyMessage('Introduce una API Key válida.');
+        return;
+      }
+
+      saveGeminiApiKey(key);
+      setHasApiKey(true);
+      setApiKeyInput('');
+      setKeyMessage('API Key guardada correctamente.');
+    } catch (error) {
+      setKeyMessage(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo guardar la clave.'
+      );
+    }
+  };
+
+  const handleRemoveApiKey = () => {
+    try {
+      removeGeminiApiKey();
+      setHasApiKey(false);
+      setApiKeyInput('');
+      setKeyMessage('API Key eliminada.');
+    } catch {
+      setKeyMessage('No se pudo eliminar la clave.');
+    }
+  };
+
+  // Sincronizar capítulo seleccionado
   useEffect(() => {
     setChapterIdx(data.ch || 0);
   }, [data.cur, data.ch]);
 
   const targetChapter: Chapter | null = useMemo(() => {
     if (!currentProject) return currentChapter;
-    return currentProject.c[chapterIdx] || currentProject.c[0] || null;
+
+    return (
+      currentProject.c[chapterIdx] ||
+      currentProject.c[0] ||
+      null
+    );
   }, [currentProject, chapterIdx, currentChapter]);
 
-  // Estado: Consulta creativa con Gemini
+  // Estado de Consulta Gemini
   const [specialty, setSpecialty] = useState<string>('libre');
-  const [includeContext, setIncludeContext] = useState<boolean>(true);
-  const [promptInput, setPromptInput] = useState<string>('');
+  const [includeContext, setIncludeContext] = useState(true);
+  const [promptInput, setPromptInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [sending, setSending] = useState<boolean>(false);
+  const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
-  // Estado: Consejo de 4 perspectivas con Gemini
-  const [councilQuestion, setCouncilQuestion] = useState<string>('');
-  const [councilLoading, setCouncilLoading] = useState<boolean>(false);
+  // Estado del Consejo editorial
+  const [councilQuestion, setCouncilQuestion] = useState('');
+  const [councilLoading, setCouncilLoading] = useState(false);
   const [councilError, setCouncilError] = useState<string | null>(null);
   const [councilSeats, setCouncilSeats] = useState<CouncilSeatResult[]>([]);
-  const [copiedCouncil, setCopiedCouncil] = useState<boolean>(false);
+  const [copiedCouncil, setCopiedCouncil] = useState(false);
 
+  // Construir contexto de la obra
   const buildContextText = () => {
     if (!includeContext || !currentProject) return '';
+
     const chars = data.x.personajes
       .slice(0, 12)
       .map((c) => {
@@ -166,6 +217,7 @@ export const AISectionView: React.FC<{
         const desc = c.v['Descripción']
           ? `: ${c.v['Descripción'].slice(0, 120)}`
           : '';
+
         return `- ${name}${role}${desc}`;
       })
       .join('\n');
@@ -184,20 +236,35 @@ export const AISectionView: React.FC<{
 
     return [
       `Obra: ${currentProject.t || 'Sin título'}`,
-      `Tipo/Género: ${[currentProject.k, currentProject.g].filter(Boolean).join(' · ') || 'No especificado'}`,
+      `Tipo/Género: ${
+        [currentProject.k, currentProject.g]
+          .filter(Boolean)
+          .join(' · ') || 'No especificado'
+      }`,
       currentProject.s ? `Sinopsis: ${currentProject.s}` : '',
       targetChapter?.t ? `Capítulo: ${targetChapter.t}` : '',
       chars ? `Personajes:\n${chars}` : '',
       worlds ? `Universos/Lugares:\n${worlds}` : '',
-      chapterSnippet ? `Extracto del capítulo:\n${chapterSnippet}` : '',
+      chapterSnippet
+        ? `Extracto del capítulo:\n${chapterSnippet}`
+        : '',
     ]
       .filter(Boolean)
       .join('\n\n');
   };
 
+  // Enviar consulta a Gemini
   const handleSendPrompt = async (customText?: string) => {
     const queryText = (customText ?? promptInput).trim();
+
     if (!queryText || sending) return;
+
+    if (!getGeminiApiKey()) {
+      setChatError(
+        'Configura tu API Key de Gemini antes de realizar una consulta.'
+      );
+      return;
+    }
 
     const userMsg: ChatMessage = {
       id: `u_${Date.now()}`,
@@ -206,24 +273,37 @@ export const AISectionView: React.FC<{
     };
 
     const historySlice = messages.slice(-6);
+
     setMessages((prev) => [...prev, userMsg]);
-    if (!customText) setPromptInput('');
+
+    if (!customText) {
+      setPromptInput('');
+    }
+
     setSending(true);
     setChatError(null);
 
     try {
       const specialtyLabel =
-        SPECIALTIES.find((s) => s.id === specialty)?.label || 'Consulta libre';
+        SPECIALTIES.find((s) => s.id === specialty)?.label ||
+        'Consulta libre';
+
       const contextBlock = buildContextText();
+
       const historyBlock = historySlice
         .map(
-          (m) => `${m.role === 'user' ? 'Autor' : 'Gemini'}: ${m.content}`
+          (m) =>
+            `${m.role === 'user' ? 'Autor' : 'Gemini'}: ${m.content}`
         )
         .join('\n\n');
 
       const fullPrompt = [
-        contextBlock ? `CONTEXTO DE LA OBRA:\n${contextBlock}` : '',
-        historyBlock ? `CONVERSACIÓN PREVIA:\n${historyBlock}` : '',
+        contextBlock
+          ? `CONTEXTO DE LA OBRA:\n${contextBlock}`
+          : '',
+        historyBlock
+          ? `CONVERSACIÓN PREVIA:\n${historyBlock}`
+          : '',
         `CONSULTA (${specialtyLabel}):\n${queryText}`,
       ]
         .filter(Boolean)
@@ -245,17 +325,29 @@ export const AISectionView: React.FC<{
       ]);
     } catch (err) {
       setChatError(
-        err instanceof Error ? err.message : 'Error al consultar Gemini.'
+        err instanceof Error
+          ? err.message
+          : 'Error al consultar Gemini.'
       );
     } finally {
       setSending(false);
     }
   };
 
+  // Ejecutar Consejo editorial
   const handleRunCouncil = async () => {
     if (councilLoading) return;
+
+    if (!getGeminiApiKey()) {
+      setCouncilError(
+        'Configura tu API Key de Gemini antes de convocar al Consejo.'
+      );
+      return;
+    }
+
     const text = targetChapter?.x?.trim() || '';
     const q = councilQuestion.trim();
+
     if (!text && !q) {
       setCouncilError(
         'Abre un capítulo con texto o escribe una duda específica para el Consejo.'
@@ -267,45 +359,55 @@ export const AISectionView: React.FC<{
     setCouncilError(null);
 
     const baseMaterial = [
-      currentProject?.t ? `Obra: ${currentProject.t}` : '',
-      targetChapter?.t ? `Capítulo: ${targetChapter.t}` : '',
+      currentProject?.t
+        ? `Obra: ${currentProject.t}`
+        : '',
+      targetChapter?.t
+        ? `Capítulo: ${targetChapter.t}`
+        : '',
       q ? `Pregunta del autor: ${q}` : '',
-      text ? `Texto del capítulo:\n${text.slice(0, 4000)}` : '',
+      text
+        ? `Texto del capítulo:\n${text.slice(0, 4000)}`
+        : '',
     ]
       .filter(Boolean)
       .join('\n\n');
 
     try {
       const results = await Promise.all(
-        COUNCIL_SEATS_CONFIG.map(async (seat): Promise<CouncilSeatResult> => {
-          try {
-            const content = await generateWithGemini(
-              `Analiza desde el enfoque "${seat.title}" (${seat.focus}):\n\n${baseMaterial}`,
-              seat.instruction
-            );
-            return {
-              id: seat.id,
-              title: seat.title,
-              focus: seat.focus,
-              model: GEMINI_MODEL,
-              content,
-              error: null,
-            };
-          } catch (err) {
-            return {
-              id: seat.id,
-              title: seat.title,
-              focus: seat.focus,
-              model: GEMINI_MODEL,
-              content: '',
-              error:
-                err instanceof Error
-                  ? err.message
-                  : 'No se pudo generar esta perspectiva.',
-            };
+        COUNCIL_SEATS_CONFIG.map(
+          async (seat): Promise<CouncilSeatResult> => {
+            try {
+              const content = await generateWithGemini(
+                `Analiza desde el enfoque "${seat.title}" (${seat.focus}):\n\n${baseMaterial}`,
+                seat.instruction
+              );
+
+              return {
+                id: seat.id,
+                title: seat.title,
+                focus: seat.focus,
+                model: GEMINI_MODEL,
+                content,
+                error: null,
+              };
+            } catch (err) {
+              return {
+                id: seat.id,
+                title: seat.title,
+                focus: seat.focus,
+                model: GEMINI_MODEL,
+                content: '',
+                error:
+                  err instanceof Error
+                    ? err.message
+                    : 'No se pudo generar esta perspectiva.',
+              };
+            }
           }
-        })
+        )
       );
+
       setCouncilSeats(results);
     } catch (err) {
       setCouncilError(
@@ -318,6 +420,7 @@ export const AISectionView: React.FC<{
     }
   };
 
+  // Copiar todas las perspectivas del Consejo
   const copyAllCouncil = () => {
     const out = councilSeats
       .map(
@@ -327,18 +430,22 @@ export const AISectionView: React.FC<{
           }`
       )
       .join('\n\n');
+
     void navigator.clipboard?.writeText(out);
+
     setCopiedCouncil(true);
     window.setTimeout(() => setCopiedCouncil(false), 1600);
   };
 
   return (
     <div className="max-w-5xl w-full mx-auto flex flex-col gap-6">
+      {/* Encabezado */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-headline text-3xl sm:text-4xl font-medium">
             Centro de IA
           </h1>
+
           <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
             Potenciado exclusivamente por Gemini ({GEMINI_MODEL}) y corrector
             de solo lectura que nunca altera tu manuscrito.
@@ -350,9 +457,15 @@ export const AISectionView: React.FC<{
             <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Capítulo:
             </span>
+
             <select
-              value={Math.min(chapterIdx, currentProject.c.length - 1)}
-              onChange={(e) => setChapterIdx(Number(e.target.value))}
+              value={Math.min(
+                chapterIdx,
+                currentProject.c.length - 1
+              )}
+              onChange={(e) =>
+                setChapterIdx(Number(e.target.value))
+              }
               className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1.5 text-xs font-medium max-w-[220px]"
             >
               {currentProject.c.map((c, i) => (
@@ -395,7 +508,7 @@ export const AISectionView: React.FC<{
         ))}
       </div>
 
-      {/* 1. CORRECTOR INTELIGENTE (SOLO LECTURA) */}
+      {/* 1. CORRECTOR INTELIGENTE */}
       {subTab === 'corrector' && (
         <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 sm:p-6">
           {currentProject && targetChapter ? (
@@ -411,6 +524,7 @@ export const AISectionView: React.FC<{
                 Abre o crea una obra en el editor para analizar repeticiones,
                 ritmo y estilo sin alterar tu texto original.
               </p>
+
               <button
                 type="button"
                 onClick={() => onNavigate('biblioteca')}
@@ -426,18 +540,24 @@ export const AISectionView: React.FC<{
       {/* 2. CONSULTA CREATIVA CON GEMINI */}
       {subTab === 'catalogo' && (
         <div className="flex flex-col gap-4">
+          {/* Estado de Gemini */}
           <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-xl bg-accent-gold text-light-on-primary-container inline-flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4" />
               </span>
+
               <div>
-                <p className="text-sm font-semibold">Gemini activo</p>
+                <p className="text-sm font-semibold">
+                  Gemini activo
+                </p>
+
                 <p className="text-xs font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Google · {GEMINI_MODEL}
                 </p>
               </div>
             </div>
+
             <span
               className={`text-xs font-medium px-3 py-1 rounded-full ${
                 hasApiKey
@@ -445,10 +565,69 @@ export const AISectionView: React.FC<{
                   : 'bg-red-500/15 text-red-600 dark:text-red-400'
               }`}
             >
-              {hasApiKey ? 'Clave lista' : 'Falta VITE_GEMINI_API_KEY'}
+              {hasApiKey
+                ? 'Clave lista'
+                : 'Configura tu API Key de Gemini'}
             </span>
           </div>
 
+          {/* Configuración de API Key */}
+          <section className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-col gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">
+                Mi API Key de Gemini
+              </h3>
+
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                Conecta tu propia cuenta de Google AI Studio.
+              </p>
+            </div>
+
+            <input
+              type="password"
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder={
+                hasApiKey
+                  ? 'Clave guardada · introduce otra para cambiarla'
+                  : 'Pega aquí tu API Key'
+              }
+              autoComplete="off"
+              className="w-full rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-3 text-sm"
+            />
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleSaveApiKey}
+                disabled={!apiKeyInput.trim()}
+                className="rounded-xl bg-accent-gold px-4 py-2 text-xs font-medium text-light-on-primary-container disabled:opacity-40"
+              >
+                Guardar clave
+              </button>
+
+              {hasApiKey && (
+                <button
+                  type="button"
+                  onClick={handleRemoveApiKey}
+                  className="rounded-xl border border-red-500/40 px-4 py-2 text-xs text-red-500"
+                >
+                  Eliminar clave
+                </button>
+              )}
+            </div>
+
+            {keyMessage && (
+              <p
+                role="status"
+                className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              >
+                {keyMessage}
+              </p>
+            )}
+          </section>
+
+          {/* Consulta creativa */}
           <section className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 sm:p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
               <div className="flex flex-wrap items-center gap-2">
@@ -470,12 +649,17 @@ export const AISectionView: React.FC<{
                     type="checkbox"
                     checked={includeContext}
                     disabled={!currentProject}
-                    onChange={(e) => setIncludeContext(e.target.checked)}
+                    onChange={(e) =>
+                      setIncludeContext(e.target.checked)
+                    }
                     className="accent-accent-gold"
                   />
+
                   <span>
                     {currentProject
-                      ? `Incluir contexto de «${currentProject.t || 'Obra'}»`
+                      ? `Incluir contexto de «${
+                          currentProject.t || 'Obra'
+                        }»`
                       : 'Sin obra activa para contexto'}
                   </span>
                 </label>
@@ -496,11 +680,13 @@ export const AISectionView: React.FC<{
               )}
             </div>
 
+            {/* Mensajes y consultas rápidas */}
             {messages.length === 0 ? (
               <div className="flex flex-col gap-2 py-1">
                 <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Prueba una consulta rápida con Gemini:
                 </span>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {QUICK_PROMPTS.map((qp) => (
                     <button
@@ -528,13 +714,23 @@ export const AISectionView: React.FC<{
                   >
                     {m.role === 'assistant' && (
                       <div className="flex items-center justify-between gap-2 mb-1.5 text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        <span>Gemini · {m.model || GEMINI_MODEL}</span>
+                        <span>
+                          Gemini · {m.model || GEMINI_MODEL}
+                        </span>
+
                         <button
                           type="button"
                           onClick={() => {
-                            void navigator.clipboard?.writeText(m.content);
+                            void navigator.clipboard?.writeText(
+                              m.content
+                            );
+
                             setCopiedMsgId(m.id);
-                            window.setTimeout(() => setCopiedMsgId(null), 1500);
+
+                            window.setTimeout(
+                              () => setCopiedMsgId(null),
+                              1500
+                            );
                           }}
                           className="inline-flex items-center gap-1 hover:text-light-on-surface dark:hover:text-dark-on-surface"
                         >
@@ -552,9 +748,11 @@ export const AISectionView: React.FC<{
                         </button>
                       </div>
                     )}
+
                     <div>{m.content}</div>
                   </div>
                 ))}
+
                 {sending && (
                   <div className="inline-flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant px-1">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-accent-gold" />
@@ -573,6 +771,7 @@ export const AISectionView: React.FC<{
               </div>
             )}
 
+            {/* Campo de consulta */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -594,6 +793,7 @@ export const AISectionView: React.FC<{
                 placeholder="Pregúntale a Gemini sobre tu escena, personajes o mundo…"
                 className="flex-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold resize-none"
               />
+
               <button
                 type="submit"
                 disabled={sending || !promptInput.trim()}
@@ -604,14 +804,17 @@ export const AISectionView: React.FC<{
                 ) : (
                   <Send className="w-4 h-4" />
                 )}
-                <span className="hidden sm:inline">Enviar</span>
+
+                <span className="hidden sm:inline">
+                  Enviar
+                </span>
               </button>
             </form>
           </section>
         </div>
       )}
 
-      {/* 3. CONSEJO EDITORIAL CON GEMINI (4 PERSPECTIVAS EN PARALELO) */}
+      {/* 3. CONSEJO EDITORIAL */}
       {subTab === 'consejo' && (
         <div className="flex flex-col gap-4">
           <section className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-3">
@@ -621,11 +824,13 @@ export const AISectionView: React.FC<{
                   <Users className="w-5 h-5 text-accent-gold shrink-0" />
                   Consejo editorial con Gemini
                 </h2>
+
                 <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                  Analiza tu capítulo desde 4 perspectivas con Gemini: Estructura,
-                  Estilo, Coherencia y Síntesis editorial.
+                  Analiza tu capítulo desde 4 perspectivas con Gemini:
+                  Estructura, Estilo, Coherencia y Síntesis editorial.
                 </p>
               </div>
+
               {councilSeats.length > 0 && (
                 <button
                   type="button"
@@ -647,12 +852,15 @@ export const AISectionView: React.FC<{
               )}
             </div>
 
+            {/* Pregunta para el Consejo */}
             <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
                 maxLength={1000}
                 value={councilQuestion}
-                onChange={(e) => setCouncilQuestion(e.target.value)}
+                onChange={(e) =>
+                  setCouncilQuestion(e.target.value)
+                }
                 placeholder={
                   targetChapter?.x?.trim()
                     ? 'Duda opcional (ej. ¿El giro final se siente creíble?)'
@@ -660,6 +868,7 @@ export const AISectionView: React.FC<{
                 }
                 className="flex-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3.5 py-2.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
               />
+
               <button
                 type="button"
                 disabled={councilLoading}
@@ -680,12 +889,15 @@ export const AISectionView: React.FC<{
               </button>
             </div>
 
+            {/* Información del capítulo */}
             {currentProject && targetChapter && (
               <span className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Analizará: {currentProject.t || 'Sin título'} ·{' '}
                 {targetChapter.t || 'Sin título'} (
-                {(targetChapter.x || '').trim().split(/\s+/).filter(Boolean)
-                  .length}{' '}
+                {(targetChapter.x || '')
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean).length}{' '}
                 palabras)
               </span>
             )}
@@ -700,6 +912,7 @@ export const AISectionView: React.FC<{
             )}
           </section>
 
+          {/* Resultados del Consejo */}
           {councilSeats.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {councilSeats.map((seat) => (
@@ -712,16 +925,21 @@ export const AISectionView: React.FC<{
                       <h3 className="font-headline text-xl font-medium">
                         {seat.title}
                       </h3>
+
                       <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                         {seat.focus}
                       </p>
                     </div>
+
                     <span className="text-[11px] font-mono text-light-primary dark:text-dark-primary shrink-0">
                       Gemini
                     </span>
                   </div>
+
                   {seat.error ? (
-                    <p className="text-xs text-red-500">{seat.error}</p>
+                    <p className="text-xs text-red-500">
+                      {seat.error}
+                    </p>
                   ) : (
                     <div className="text-sm leading-relaxed whitespace-pre-wrap text-light-on-surface dark:text-dark-on-surface">
                       {seat.content}

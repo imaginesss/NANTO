@@ -1145,3 +1145,126 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             onClick={() => scrollByAmount(-180)}
             className="w-7 h-7 inline-flex items-center justify-center rounded-full shrink-0 hover:bg-light-surface dark:hover:bg-dark-surface"
           >
+            {isSideDock ? (
+              <ArrowUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronLeft className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
+
+        <div
+          ref={scrollRef}
+          onScroll={updateScrollArrows}
+          onWheel={handleWheel}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUpOrLeave}
+          onMouseLeave={handleMouseUpOrLeave}
+          onClickCapture={handleClickCapture}
+          className={
+            isSideDock
+              ? 'flex-1 min-h-0 flex flex-col items-center gap-0.5 overflow-y-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing'
+              : expanded
+                ? 'flex-1 flex flex-wrap items-center justify-center gap-1 py-0.5 px-1'
+                : isWriting
+                  ? 'flex-1 min-w-0 flex items-center justify-around gap-0.5 overflow-x-auto no-scrollbar px-1'
+                  : 'flex-1 min-w-0 flex items-center justify-between gap-0.5 overflow-x-auto no-scrollbar px-0.5 cursor-grab active:cursor-grabbing'
+          }
+        >
+          {activeTools.map((t) => {
+            const active = isToolActive(t.id);
+            const disabled = isToolDisabled(t.id);
+            return (
+              <button
+                key={t.id}
+                type="button"
+                title={t.label}
+                aria-label={t.label}
+                aria-pressed={active}
+                disabled={disabled}
+                onPointerDown={keepFocus}
+                onClick={() => runTool(t.id)}
+                className={`w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 transition-colors ${
+                  active
+                    ? 'bg-accent-gold/85 text-light-on-primary-container'
+                    : 'text-light-on-surface/85 dark:text-dark-on-surface/85 hover:bg-light-surface/80 dark:hover:bg-dark-surface/80'
+                } disabled:opacity-25 disabled:pointer-events-none`}
+              >
+                {t.icon}
+              </button>
+            );
+          })}
+        </div>
+
+        {!expanded && canScrollNext && (
+          <button
+            type="button"
+            onPointerDown={keepFocus}
+            onClick={() => scrollByAmount(180)}
+            className="w-7 h-7 inline-flex items-center justify-center rounded-full shrink-0 hover:bg-light-surface dark:hover:bg-dark-surface"
+          >
+            {isSideDock ? (
+              <ArrowDown className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
+
+        {!isWriting && (
+          <>
+            <span
+              aria-hidden="true"
+              className={
+                isSideDock
+                  ? 'w-4 h-px bg-light-outline-variant/50 dark:bg-dark-outline-variant/50 my-0.5 shrink-0'
+                  : 'w-px h-4 bg-light-outline-variant/50 dark:bg-dark-outline-variant/50 mx-0.5 shrink-0'
+              }
+            />
+
+            <button
+              type="button"
+              title="Cambiar posición de la barra"
+              onPointerDown={keepFocus}
+              onClick={cycleDockMode}
+              className="w-7 h-7 inline-flex items-center justify-center rounded-full shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface"
+            >
+              <Columns2 className="w-3.5 h-3.5" />
+            </button>
+
+            {!isSideDock && (
+              <button
+                type="button"
+                title={expanded ? 'Compactar' : 'Expandir'}
+                onPointerDown={keepFocus}
+                onClick={() => setExpanded((v) => !v)}
+                className="w-7 h-7 inline-flex items-center justify-center rounded-full shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface"
+              >
+                {expanded ? (
+                  <Rows2 className="w-3.5 h-3.5" />
+                ) : (
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              title="Configurar herramientas de este estado"
+              onPointerDown={keepFocus}
+              onClick={() => setManageOpen((v) => !v)}
+              className={`w-7 h-7 inline-flex items-center justify-center rounded-full shrink-0 transition-colors ${
+                manageOpen
+                  ? 'bg-accent-gold text-light-on-primary-container'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -125,12 +125,35 @@ export const AISectionView: React.FC<{
     'corrector'
   );
 
-  const hasApiKey = Boolean(
-    (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim()
-  );
+  const [hasApiKey, setHasApiKey] = useState(
+  () => Boolean(getGeminiApiKey())
+);
+const handleSaveApiKey = () => {
+  try {
+    saveGeminiApiKey(apiKeyInput);
+    setHasApiKey(true);
+    setApiKeyInput('');
+    setKeyMessage('API Key guardada correctamente.');
+  } catch (error) {
+    setKeyMessage(
+      error instanceof Error ? error.message : 'No se pudo guardar la clave.'
+    );
+  }
+};
 
-  const [chapterIdx, setChapterIdx] = useState<number>(data.ch || 0);
+const handleRemoveApiKey = () => {
+  try {
+    removeGeminiApiKey();
+    setHasApiKey(false);
+    setApiKeyInput('');
+    setKeyMessage('API Key eliminada.');
+  } catch {
+    setKeyMessage('No se pudo eliminar la clave.');
+  }
+};
+const [apiKeyInput, setApiKeyInput] = useState('');
 
+const [keyMessage, setKeyMessage] = useState('');
   useEffect(() => {
     setChapterIdx(data.ch || 0);
   }, [data.cur, data.ch]);
@@ -449,6 +472,49 @@ export const AISectionView: React.FC<{
             </span>
           </div>
 
+          <section className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-col gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">Mi API Key de Gemini</h3>
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                Conecta tu propia cuenta de Google AI Studio.
+              </p>
+            </div>
+
+            <input
+              type="password"
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder={hasApiKey ? 'Clave guardada · introduce otra para cambiarla' : 'Pega aquí tu API Key'}
+              autoComplete="off"
+              className="w-full rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-3 py-3 text-sm"
+            />
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleSaveApiKey}
+                disabled={!apiKeyInput.trim()}
+                className="rounded-xl bg-accent-gold px-4 py-2 text-xs font-medium text-light-on-primary-container disabled:opacity-40"
+              >
+                Guardar clave
+              </button>
+              {hasApiKey && (
+                <button
+                  type="button"
+                  onClick={handleRemoveApiKey}
+                  className="rounded-xl border border-red-500/40 px-4 py-2 text-xs text-red-500"
+                >
+                  Eliminar clave
+                </button>
+              )}
+            </div>
+
+            {keyMessage && (
+              <p role="status" className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {keyMessage}
+              </p>
+            )}
+          </section>
           <section className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 sm:p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
               <div className="flex flex-wrap items-center gap-2">

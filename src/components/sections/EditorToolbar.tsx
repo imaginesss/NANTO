@@ -5,9 +5,8 @@ import {
   AlignLeft,
   AlignRight,
   ArrowDown,
-  ArrowLeftToLine,
-  ArrowRightToLine,
   ArrowUp,
+  BarChart3,
   Bold,
   BookOpen,
   CheckCheck,
@@ -17,12 +16,15 @@ import {
   Copy,
   Crosshair,
   Download,
+  FileCode2,
   FileText,
   Heading1,
   Heading2,
+  History,
   Image as ImageIcon,
   IndentIncrease,
   Italic,
+  Keyboard,
   LayoutGrid,
   MessageSquarePlus,
   Minus,
@@ -43,12 +45,12 @@ import {
 } from 'lucide-react';
 import { ChapterBlock, TextAlign } from '../../types/nanto';
 
-export type ExtraToolbarPanel = 'none' | 'who' | 'symbols' | 'find';
-
+export type ExtraToolbarPanel = 'none' | 'who' | 'symbols' | 'find' | 'archive';
 export type DockMode = 'auto' | 'right' | 'left' | 'bottom';
 
 export interface EditorToolbarProps {
   anchorRef?: React.RefObject<HTMLElement | null>;
+  isWriting?: boolean;
   activeBlock?: ChapterBlock;
   activeBlockIdx: number;
   blockCount: number;
@@ -91,7 +93,10 @@ export interface EditorToolbarProps {
   onFindNext: () => void;
   onReplaceAll: () => void;
   onCopyChapter: () => void;
+  onCopyAo3Html?: () => void;
+  onInsertMarkdown?: () => void;
   onExportTxt: () => void;
+  onOpenVersionHistory?: () => void;
   onOpenNotes: () => void;
   onOpenReview: () => void;
   onOpenRead: () => void;
@@ -126,6 +131,7 @@ type ToolId =
   | 'fontUp'
   | 'centerMode'
   | 'find'
+  | 'archive'
   | 'copy'
   | 'exportTxt'
   | 'notes'
@@ -138,27 +144,34 @@ interface ToolMeta {
   icon: React.ReactNode;
 }
 
-const DEFAULT_ACTIVE_TOOLS: ToolId[] = [
+// Minimalista y sin saturar al escribir (solo lo esencial)
+const WRITING_TOOLS: ToolId[] = [
+  'undo',
   'dialogue',
-  'narrator',
-  'paragraph',
-  'separator',
-  'image',
-  'pin',
   'bold',
   'italic',
   'symbols',
-  'undo',
-  'redo',
-  'fontDown',
-  'fontUp',
+  'paragraph',
+];
+
+// Más completo cuando no estás escribiendo
+const IDLE_TOOLS: ToolId[] = [
+  'paragraph',
+  'dialogue',
+  'bold',
+  'italic',
+  'image',
+  'pin',
+  'alignCenter',
+  'indent',
   'find',
-  'notes',
+  'archive',
   'read',
 ];
 
-const STORAGE_ACTIVE_KEY = 'nanto_toolbar_active_v1';
-const STORAGE_DOCK_KEY = 'nanto_toolbar_dock_v1';
+const STORAGE_WRITING_KEY = 'nanto_toolbar_writing_v2';
+const STORAGE_IDLE_KEY = 'nanto_toolbar_idle_v2';
+const STORAGE_DOCK_KEY = 'nanto_toolbar_dock_v2';
 
 const SYMBOL_ITEMS = [
   { label: '—', title: 'Raya de diálogo o inciso', before: '— ' },
@@ -168,77 +181,79 @@ const SYMBOL_ITEMS = [
   { label: '¿?', title: 'Signos de interrogación', before: '¿', after: '?' },
   { label: '¡!', title: 'Signos de exclamación', before: '¡', after: '!' },
   { label: '♪', title: 'Nota musical', before: '♪ ' },
-  { label: '✦', title: 'Destello o símbolo narrativo', before: '✦ ' },
+  { label: '✦', title: 'Destello narrativo', before: '✦ ' },
 ];
 
-const DOCK_ORDER: DockMode[] = ['auto', 'right', 'left', 'bottom'];
+const ALL_TOOL_IDS: ToolId[] = [
+  'dialogue',
+  'narrator',
+  'paragraph',
+  'separator',
+  'image',
+  'pin',
+  'bold',
+  'italic',
+  'strike',
+  'h1',
+  'h2',
+  'quote',
+  'alignLeft',
+  'alignCenter',
+  'alignRight',
+  'alignJustify',
+  'indent',
+  'symbols',
+  'dupBlock',
+  'moveUp',
+  'moveDown',
+  'delBlock',
+  'undo',
+  'redo',
+  'fontDown',
+  'fontUp',
+  'centerMode',
+  'find',
+  'archive',
+  'copy',
+  'exportTxt',
+  'notes',
+  'review',
+  'read',
+];
 
-function readSavedActiveTools(): ToolId[] {
+const DOCK_ORDER: DockMode[] = ['bottom', 'right', 'left', 'auto'];
+
+function readToolList(key: string, fallback: ToolId[]): ToolId[] {
   try {
-    const raw = localStorage.getItem(STORAGE_ACTIVE_KEY);
-    if (!raw) return DEFAULT_ACTIVE_TOOLS;
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return DEFAULT_ACTIVE_TOOLS;
-    const validIds = new Set<ToolId>([
-      'dialogue',
-      'narrator',
-      'paragraph',
-      'separator',
-      'image',
-      'pin',
-      'bold',
-      'italic',
-      'strike',
-      'h1',
-      'h2',
-      'quote',
-      'alignLeft',
-      'alignCenter',
-      'alignRight',
-      'alignJustify',
-      'indent',
-      'symbols',
-      'dupBlock',
-      'moveUp',
-      'moveDown',
-      'delBlock',
-      'undo',
-      'redo',
-      'fontDown',
-      'fontUp',
-      'centerMode',
-      'find',
-      'copy',
-      'exportTxt',
-      'notes',
-      'review',
-      'read',
-    ]);
-    const filtered = parsed.filter((id): id is ToolId => validIds.has(id));
-    return filtered.length > 0 ? filtered : DEFAULT_ACTIVE_TOOLS;
+    if (!Array.isArray(parsed)) return fallback;
+    const valid = new Set<ToolId>(ALL_TOOL_IDS);
+    const filtered = parsed.filter((id): id is ToolId => valid.has(id));
+    return filtered.length > 0 ? filtered : fallback;
   } catch {
-    return DEFAULT_ACTIVE_TOOLS;
+    return fallback;
   }
 }
 
-function readSavedDockMode(): DockMode {
+function readDockMode(): DockMode {
   try {
     const raw = localStorage.getItem(STORAGE_DOCK_KEY);
     if (raw === 'auto' || raw === 'right' || raw === 'left' || raw === 'bottom') {
       return raw;
     }
-    return 'auto';
+    return 'bottom';
   } catch {
-    return 'auto';
+    return 'bottom';
   }
 }
 
 export const EditorToolbar: React.FC<EditorToolbarProps> = ({
-  anchorRef,
+  isWriting = false,
   activeBlock,
   activeBlockIdx,
   blockCount,
-  fontSize,
   centerMode,
   canUndo,
   canRedo,
@@ -277,15 +292,21 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   onFindNext,
   onReplaceAll,
   onCopyChapter,
+  onCopyAo3Html,
+  onInsertMarkdown,
   onExportTxt,
+  onOpenVersionHistory,
   onOpenNotes,
   onOpenReview,
   onOpenRead,
 }) => {
-  const [activeToolIds, setActiveToolIds] = useState<ToolId[]>(
-    readSavedActiveTools
+  const [writingToolIds, setWritingToolIds] = useState<ToolId[]>(() =>
+    readToolList(STORAGE_WRITING_KEY, WRITING_TOOLS)
   );
-  const [dockMode, setDockMode] = useState<DockMode>(readSavedDockMode);
+  const [idleToolIds, setIdleToolIds] = useState<ToolId[]>(() =>
+    readToolList(STORAGE_IDLE_KEY, IDLE_TOOLS)
+  );
+  const [dockMode, setDockMode] = useState<DockMode>(readDockMode);
   const [manageOpen, setManageOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
@@ -300,26 +321,35 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const dragStartScrollRef = useRef(0);
   const dragMovedRef = useRef(false);
 
+  const currentIds = isWriting ? writingToolIds : idleToolIds;
+  const setCurrentIds = isWriting ? setWritingToolIds : setIdleToolIds;
+
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_ACTIVE_KEY, JSON.stringify(activeToolIds));
+      localStorage.setItem(STORAGE_WRITING_KEY, JSON.stringify(writingToolIds));
     } catch {
-      // Ignorar errores de almacenamiento
+      // ignore
     }
-  }, [activeToolIds]);
+  }, [writingToolIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_IDLE_KEY, JSON.stringify(idleToolIds));
+    } catch {
+      // ignore
+    }
+  }, [idleToolIds]);
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_DOCK_KEY, dockMode);
     } catch {
-      // Ignorar errores de almacenamiento
+      // ignore
     }
   }, [dockMode]);
 
   useEffect(() => {
-    const onResize = () => {
-      setIsDesktopViewport(window.innerWidth >= 1024);
-    };
+    const onResize = () => setIsDesktopViewport(window.innerWidth >= 1024);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -336,183 +366,188 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       dialogue: {
         id: 'dialogue',
         label: 'Diálogo de personaje',
-        icon: <MessageSquarePlus className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <MessageSquarePlus className="w-4 h-4" strokeWidth={1.65} />,
       },
       narrator: {
         id: 'narrator',
         label: 'Línea de narrador',
-        icon: <UserPlus className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <UserPlus className="w-4 h-4" strokeWidth={1.65} />,
       },
       paragraph: {
         id: 'paragraph',
         label: 'Nuevo párrafo',
-        icon: <Pilcrow className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Pilcrow className="w-4 h-4" strokeWidth={1.65} />,
       },
       separator: {
         id: 'separator',
         label: 'Separador de escena',
-        icon: <Sparkles className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Sparkles className="w-4 h-4" strokeWidth={1.65} />,
       },
       image: {
         id: 'image',
         label: 'Insertar imagen',
-        icon: <ImageIcon className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <ImageIcon className="w-4 h-4" strokeWidth={1.65} />,
       },
       pin: {
         id: 'pin',
         label: 'Nota adhesiva',
-        icon: <StickyNote className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <StickyNote className="w-4 h-4" strokeWidth={1.65} />,
       },
       bold: {
         id: 'bold',
         label: 'Negrita',
-        icon: <Bold className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Bold className="w-4 h-4" strokeWidth={2} />,
       },
       italic: {
         id: 'italic',
         label: 'Cursiva',
-        icon: <Italic className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Italic className="w-4 h-4" strokeWidth={1.8} />,
       },
       strike: {
         id: 'strike',
         label: 'Tachado',
-        icon: <Strikethrough className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Strikethrough className="w-4 h-4" strokeWidth={1.65} />,
       },
       h1: {
         id: 'h1',
         label: 'Título principal',
-        icon: <Heading1 className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Heading1 className="w-4 h-4" strokeWidth={1.65} />,
       },
       h2: {
         id: 'h2',
         label: 'Subtítulo',
-        icon: <Heading2 className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Heading2 className="w-4 h-4" strokeWidth={1.65} />,
       },
       quote: {
         id: 'quote',
         label: 'Cita',
-        icon: <Quote className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Quote className="w-4 h-4" strokeWidth={1.65} />,
       },
       alignLeft: {
         id: 'alignLeft',
         label: 'Alinear izquierda',
-        icon: <AlignLeft className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <AlignLeft className="w-4 h-4" strokeWidth={1.65} />,
       },
       alignCenter: {
         id: 'alignCenter',
         label: 'Centrar bloque',
-        icon: <AlignCenter className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <AlignCenter className="w-4 h-4" strokeWidth={1.65} />,
       },
       alignRight: {
         id: 'alignRight',
         label: 'Alinear derecha',
-        icon: <AlignRight className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <AlignRight className="w-4 h-4" strokeWidth={1.65} />,
       },
       alignJustify: {
         id: 'alignJustify',
         label: 'Justificar bloque',
-        icon: <AlignJustify className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <AlignJustify className="w-4 h-4" strokeWidth={1.65} />,
       },
       indent: {
         id: 'indent',
         label: 'Sangría de párrafo',
-        icon: <IndentIncrease className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <IndentIncrease className="w-4 h-4" strokeWidth={1.65} />,
       },
       symbols: {
         id: 'symbols',
-        label: 'Símbolos literarios',
-        icon: <Sparkles className="w-4 h-4" strokeWidth={1.75} />,
+        label: 'Símbolos',
+        icon: <Keyboard className="w-4 h-4" strokeWidth={1.65} />,
       },
       dupBlock: {
         id: 'dupBlock',
         label: 'Duplicar bloque',
-        icon: <Copy className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Copy className="w-4 h-4" strokeWidth={1.65} />,
       },
       moveUp: {
         id: 'moveUp',
         label: 'Subir bloque',
-        icon: <ArrowUp className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <ArrowUp className="w-4 h-4" strokeWidth={1.65} />,
       },
       moveDown: {
         id: 'moveDown',
         label: 'Bajar bloque',
-        icon: <ArrowDown className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <ArrowDown className="w-4 h-4" strokeWidth={1.65} />,
       },
       delBlock: {
         id: 'delBlock',
         label: 'Quitar bloque o voz',
-        icon: <Trash2 className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Trash2 className="w-4 h-4" strokeWidth={1.65} />,
       },
       undo: {
         id: 'undo',
         label: 'Deshacer',
-        icon: <Undo2 className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Undo2 className="w-4 h-4" strokeWidth={1.65} />,
       },
       redo: {
         id: 'redo',
         label: 'Rehacer',
-        icon: <Redo2 className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Redo2 className="w-4 h-4" strokeWidth={1.65} />,
       },
       fontDown: {
         id: 'fontDown',
         label: 'Reducir letra',
-        icon: <Minus className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Minus className="w-4 h-4" strokeWidth={1.65} />,
       },
       fontUp: {
         id: 'fontUp',
         label: 'Aumentar letra',
-        icon: <Plus className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Plus className="w-4 h-4" strokeWidth={1.65} />,
       },
       centerMode: {
         id: 'centerMode',
         label: 'Enfoque centrado',
-        icon: <Crosshair className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Crosshair className="w-4 h-4" strokeWidth={1.65} />,
       },
       find: {
         id: 'find',
         label: 'Buscar y reemplazar',
-        icon: <Replace className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Replace className="w-4 h-4" strokeWidth={1.65} />,
+      },
+      archive: {
+        id: 'archive',
+        label: 'Archivo e historial',
+        icon: <BarChart3 className="w-4 h-4" strokeWidth={1.65} />,
       },
       copy: {
         id: 'copy',
         label: 'Copiar capítulo',
-        icon: <Copy className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Copy className="w-4 h-4" strokeWidth={1.65} />,
       },
       exportTxt: {
         id: 'exportTxt',
         label: 'Exportar .TXT',
-        icon: <Download className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <Download className="w-4 h-4" strokeWidth={1.65} />,
       },
       notes: {
         id: 'notes',
         label: 'Notas del capítulo',
-        icon: <FileText className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <FileText className="w-4 h-4" strokeWidth={1.65} />,
       },
       review: {
         id: 'review',
         label: 'Revisar estilo',
-        icon: <CheckCheck className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <CheckCheck className="w-4 h-4" strokeWidth={1.65} />,
       },
       read: {
         id: 'read',
         label: 'Modo lectura',
-        icon: <BookOpen className="w-4 h-4" strokeWidth={1.75} />,
+        icon: <BookOpen className="w-4 h-4" strokeWidth={1.65} />,
       },
     }),
     []
   );
 
   const activeTools = useMemo(
-    () => activeToolIds.map((id) => allTools[id]).filter(Boolean),
-    [activeToolIds, allTools]
+    () => currentIds.map((id) => allTools[id]).filter(Boolean),
+    [currentIds, allTools]
   );
 
   const savedTools = useMemo(() => {
-    const activeSet = new Set(activeToolIds);
-    return (Object.keys(allTools) as ToolId[])
-      .filter((id) => !activeSet.has(id))
-      .map((id) => allTools[id]);
-  }, [activeToolIds, allTools]);
+    const activeSet = new Set(currentIds);
+    return ALL_TOOL_IDS.filter((id) => !activeSet.has(id)).map(
+      (id) => allTools[id]
+    );
+  }, [currentIds, allTools]);
 
   const updateScrollArrows = useCallback(() => {
     const el = scrollRef.current;
@@ -538,7 +573,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       window.clearTimeout(timer);
       window.removeEventListener('resize', updateScrollArrows);
     };
-  }, [activeTools.length, dockMode, expanded, updateScrollArrows]);
+  }, [activeTools.length, dockMode, expanded, isWriting, updateScrollArrows]);
 
   const keepFocus = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -579,9 +614,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     if (!el) return;
     const current = isSideDock ? e.clientY : e.clientX;
     const delta = current - dragStartPosRef.current;
-    if (Math.abs(delta) > 4) {
-      dragMovedRef.current = true;
-    }
+    if (Math.abs(delta) > 4) dragMovedRef.current = true;
     if (isSideDock) {
       el.scrollTop = dragStartScrollRef.current - delta;
     } else {
@@ -603,7 +636,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   };
 
   const moveTool = (id: ToolId, dir: -1 | 1) => {
-    setActiveToolIds((prev) => {
+    setCurrentIds((prev) => {
       const idx = prev.indexOf(id);
       if (idx === -1) return prev;
       const target = idx + dir;
@@ -616,32 +649,22 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   };
 
   const saveAway = (id: ToolId) => {
-    setActiveToolIds((prev) => prev.filter((item) => item !== id));
+    setCurrentIds((prev) => prev.filter((item) => item !== id));
   };
 
   const useNow = (id: ToolId) => {
-    setActiveToolIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setCurrentIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
   };
 
   const resetTools = () => {
-    setActiveToolIds(DEFAULT_ACTIVE_TOOLS);
-  };
-
-  const toggleManage = () => {
-    setManageOpen((v) => {
-      const next = !v;
-      if (next) onChangeExtraPanel('none');
-      return next;
-    });
+    setCurrentIds(isWriting ? WRITING_TOOLS : IDLE_TOOLS);
   };
 
   const cycleDockMode = () => {
     setDockMode((cur) => {
       const idx = DOCK_ORDER.indexOf(cur);
       const next = DOCK_ORDER[(idx + 1) % DOCK_ORDER.length];
-      if (next === 'left' || next === 'right') {
-        setExpanded(false);
-      }
+      if (next === 'left' || next === 'right') setExpanded(false);
       return next;
     });
   };
@@ -735,6 +758,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         setManageOpen(false);
         onChangeExtraPanel(extraPanel === 'find' ? 'none' : 'find');
         return;
+      case 'archive':
+        setManageOpen(false);
+        onChangeExtraPanel(extraPanel === 'archive' ? 'none' : 'archive');
+        return;
       case 'copy':
         onCopyChapter();
         return;
@@ -757,6 +784,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     if (id === 'dialogue' && extraPanel === 'who') return true;
     if (id === 'symbols' && extraPanel === 'symbols') return true;
     if (id === 'find' && extraPanel === 'find') return true;
+    if (id === 'archive' && extraPanel === 'archive') return true;
     if (id === 'centerMode' && centerMode) return true;
     if (id === 'indent' && Boolean(activeBlock?.ind)) return true;
     const curAlign = activeBlock?.al || 'left';
@@ -775,177 +803,123 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     return false;
   };
 
-  const readingMinutes = Math.max(1, Math.round(wordCount / 220));
-
-  const dockButtonTitle =
-    dockMode === 'auto'
-      ? `Posición: automática (${
-          effectiveDock === 'right' ? 'derecha en PC' : 'abajo en móvil'
-        }). Pulsa para mover a la derecha`
-      : dockMode === 'right'
-        ? 'Posición: derecha. Pulsa para mover a la izquierda'
-        : dockMode === 'left'
-          ? 'Posición: izquierda. Pulsa para mover abajo'
-          : 'Posición: abajo. Pulsa para modo automático';
-
   const containerPositionClass =
     effectiveDock === 'right'
-      ? 'fixed right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end gap-2 pointer-events-none'
+      ? 'fixed right-2 sm:right-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end gap-1.5 pointer-events-none'
       : effectiveDock === 'left'
-        ? 'fixed left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-30 flex flex-col items-start gap-2 pointer-events-none'
-        : 'fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[min(96vw,46rem)] flex flex-col items-center gap-2 pointer-events-none';
+        ? 'fixed left-2 sm:left-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-start gap-1.5 pointer-events-none'
+        : isWriting
+          ? 'fixed bottom-2 left-1/2 -translate-x-1/2 z-30 w-[min(90vw,24rem)] flex flex-col items-center pointer-events-none'
+          : 'fixed bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[min(94vw,36rem)] flex flex-col items-center pointer-events-none';
 
   const panelBtn =
-    'px-2.5 py-1 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold transition-colors disabled:opacity-35';
+    'px-2.5 py-1 rounded-full text-[11px] font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 hover:border-accent-gold transition-colors disabled:opacity-35';
   const panelBtnPrimary =
-    'px-2.5 py-1 rounded-full text-xs font-medium bg-accent-gold text-light-on-primary-container hover:opacity-90 transition-opacity';
+    'px-2.5 py-1 rounded-full text-[11px] font-medium bg-accent-gold text-light-on-primary-container hover:opacity-90 transition-opacity';
 
-  const barItems = activeTools.map((t) => {
-    const active = isToolActive(t.id);
-    const disabled = isToolDisabled(t.id);
-    return (
-      <button
-        key={t.id}
-        type="button"
-        title={t.label}
-        aria-label={t.label}
-        aria-pressed={active}
-        disabled={disabled}
-        onPointerDown={keepFocus}
-        onClick={() => runTool(t.id)}
-        className={`w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 transition-colors ${
-          active
-            ? 'bg-accent-gold text-light-on-primary-container'
-            : 'text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface dark:hover:bg-dark-surface'
-        } disabled:opacity-35 disabled:pointer-events-none`}
-      >
-        {t.icon}
-      </button>
-    );
-  });
-
-  const anchorEl = anchorRef?.current;
-  void anchorEl;
   return (
     <div className={containerPositionClass}>
-      {/* Panel de gestión: Mis herramientas */}
-      {manageOpen && (
-        <div className="pointer-events-auto w-full max-w-2xl max-h-[55vh] overflow-y-auto flex flex-col gap-3 p-4 rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-md">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              {effectiveDock === 'left' ? (
-                <ArrowLeftToLine className="w-4 h-4 text-accent-gold" />
-              ) : effectiveDock === 'right' ? (
-                <ArrowRightToLine className="w-4 h-4 text-accent-gold" />
-              ) : (
-                <SlidersHorizontal className="w-4 h-4 text-accent-gold" />
-              )}
-              <h3 className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
-                Mis herramientas en la barra
-              </h3>
-            </div>
+      {extraPanel === 'archive' && (
+        <div className="pointer-events-auto w-full max-w-sm flex flex-col gap-1 p-3 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-lg mb-1.5">
+          <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-light-outline-variant/45 dark:border-dark-outline-variant/45">
+            <span className="text-xs font-semibold">Archivo</span>
             <button
               type="button"
-              aria-label="Cerrar panel de herramientas"
-              onClick={() => setManageOpen(false)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold"
+              onClick={() => onChangeExtraPanel('none')}
+              className="p-1 rounded-full hover:bg-light-surface dark:hover:bg-dark-surface"
+              aria-label="Cerrar Archivo"
             >
               <X className="w-3.5 h-3.5" />
-              <span>Salir</span>
             </button>
           </div>
 
-          {/* Activas */}
-          <section className="flex flex-col gap-1.5">
-            <h4 className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
-              En la barra ({activeTools.length})
-            </h4>
-            {activeTools.length === 0 && (
-              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                No tienes herramientas activas. Añade alguna desde abajo.
-              </p>
-            )}
-            <ul className="flex flex-col gap-1.5">
-              {activeTools.map((t, i) => (
-                <li
-                  key={t.id}
-                  className="flex items-center gap-2 rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface px-2.5 py-1.5"
-                >
-                  <span className="w-6 inline-flex items-center justify-center shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {t.icon}
-                  </span>
-                  <span className="flex-1 min-w-0 truncate text-xs text-light-on-surface dark:text-dark-on-surface">
-                    {t.label}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Mover ${t.label} hacia arriba`}
-                    title="Subir en la barra"
-                    disabled={i === 0}
-                    onClick={() => moveTool(t.id, -1)}
-                    className={`${panelBtn} !px-2`}
-                  >
-                    <ArrowUp className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Mover ${t.label} hacia abajo`}
-                    title="Bajar en la barra"
-                    disabled={i === activeTools.length - 1}
-                    onClick={() => moveTool(t.id, 1)}
-                    className={`${panelBtn} !px-2`}
-                  >
-                    <ArrowDown className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Guardar ${t.label}`}
-                    onClick={() => saveAway(t.id)}
-                    className={panelBtn}
-                  >
-                    Guardar
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          {onOpenVersionHistory && (
+            <button
+              type="button"
+              onClick={() => {
+                onChangeExtraPanel('none');
+                onOpenVersionHistory();
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs hover:bg-light-surface dark:hover:bg-dark-surface text-left"
+            >
+              <span className="inline-flex items-center gap-2">
+                <History className="w-3.5 h-3.5 text-amber-600 dark:text-accent-gold" />
+                <span>Historial de versiones</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+            </button>
+          )}
 
-          {/* Guardadas */}
-          <section className="flex flex-col gap-1.5">
-            <h4 className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
-              Guardadas / Más herramientas ({savedTools.length})
-            </h4>
-            {savedTools.length === 0 && (
-              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Todas tus herramientas ya están en la barra.
-              </p>
-            )}
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {savedTools.map((t) => (
-                <li
-                  key={t.id}
-                  className="flex items-center gap-2 rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface px-2.5 py-1.5"
-                >
-                  <span className="w-6 inline-flex items-center justify-center shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {t.icon}
-                  </span>
-                  <span className="flex-1 min-w-0 truncate text-xs text-light-on-surface dark:text-dark-on-surface">
-                    {t.label}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Usar ${t.label} ahora`}
-                    onClick={() => useNow(t.id)}
-                    className={panelBtnPrimary}
-                  >
-                    Usar ahora
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <button
+            type="button"
+            onClick={() => {
+              onCopyChapter();
+              onChangeExtraPanel('none');
+            }}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs hover:bg-light-surface dark:hover:bg-dark-surface text-left"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Copiar al portapapeles</span>
+          </button>
 
-          <div className="flex items-center justify-between pt-1">
+          {onCopyAo3Html && (
+            <button
+              type="button"
+              onClick={() => {
+                onCopyAo3Html();
+                onChangeExtraPanel('none');
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs hover:bg-light-surface dark:hover:bg-dark-surface text-left"
+            >
+              <FileCode2 className="w-3.5 h-3.5" />
+              <span>Copiar para AO3 (HTML)</span>
+            </button>
+          )}
+
+          {onInsertMarkdown && (
+            <button
+              type="button"
+              onClick={() => {
+                onInsertMarkdown();
+                onChangeExtraPanel('none');
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs hover:bg-light-surface dark:hover:bg-dark-surface text-left"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Insertar Markdown</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              onExportTxt();
+              onChangeExtraPanel('none');
+            }}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs hover:bg-light-surface dark:hover:bg-dark-surface text-left"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Download className="w-3.5 h-3.5" />
+              <span>Exportar capítulo (.TXT)</span>
+            </span>
+            <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+          </button>
+
+          <div className="pt-1.5 mt-1 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 px-2 text-[10px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant flex justify-between">
+            <span>
+              {wordCount} pal. · {charCount} car.
+            </span>
+            <span>{saveStatus}</span>
+          </div>
+        </div>
+      )}
+
+      {manageOpen && (
+        <div className="pointer-events-auto w-full max-w-xl max-h-[50vh] overflow-y-auto flex flex-col gap-2 p-3 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-md mb-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold">
+              Barra {isWriting ? 'al escribir' : 'fuera del teclado'}
+            </span>
             <button
               type="button"
               onClick={() => setManageOpen(false)}
@@ -953,28 +927,84 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             >
               Salir
             </button>
+          </div>
+
+          <ul className="flex flex-col gap-1">
+            {activeTools.map((t, i) => (
+              <li
+                key={t.id}
+                className="flex items-center gap-2 rounded-xl border border-light-outline-variant/55 dark:border-dark-outline-variant/55 bg-light-surface dark:bg-dark-surface px-2.5 py-1"
+              >
+                <span className="w-5 inline-flex items-center justify-center">
+                  {t.icon}
+                </span>
+                <span className="flex-1 truncate text-xs">{t.label}</span>
+                <button
+                  type="button"
+                  disabled={i === 0}
+                  onClick={() => moveTool(t.id, -1)}
+                  className={`${panelBtn} !px-1.5`}
+                >
+                  <ArrowUp className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  disabled={i === activeTools.length - 1}
+                  onClick={() => moveTool(t.id, 1)}
+                  className={`${panelBtn} !px-1.5`}
+                >
+                  <ArrowDown className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => saveAway(t.id)}
+                  className={panelBtn}
+                >
+                  Quitar
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+            {savedTools.map((t) => (
+              <li
+                key={t.id}
+                className="flex items-center gap-2 rounded-xl border border-light-outline-variant/55 dark:border-dark-outline-variant/55 bg-light-surface dark:bg-dark-surface px-2.5 py-1"
+              >
+                <span className="w-5 inline-flex items-center justify-center">
+                  {t.icon}
+                </span>
+                <span className="flex-1 truncate text-xs">{t.label}</span>
+                <button
+                  type="button"
+                  onClick={() => useNow(t.id)}
+                  className={panelBtnPrimary}
+                >
+                  Añadir
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex justify-end pt-1">
             <button type="button" onClick={resetTools} className={panelBtn}>
-              Volver a lo básico
+              Restablecer
             </button>
           </div>
         </div>
       )}
 
-      {/* Panel: Selector de personaje */}
       {extraPanel === 'who' && (
-        <div className="pointer-events-auto w-full max-w-2xl max-h-[45vh] overflow-y-auto flex flex-col gap-2.5 p-4 rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-md">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
-              Insertar diálogo de personaje
-            </span>
+        <div className="pointer-events-auto w-full max-w-xl max-h-[40vh] overflow-y-auto flex flex-col gap-2 p-3 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-md mb-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold">Personaje / Diálogo</span>
             <button
               type="button"
-              aria-label="Cerrar panel de personajes"
               onClick={() => onChangeExtraPanel('none')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold"
+              className="p-1 rounded-full hover:bg-light-surface dark:hover:bg-dark-surface"
             >
               <X className="w-3.5 h-3.5" />
-              <span>Salir</span>
             </button>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -982,17 +1012,13 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               <button
                 key={name}
                 type="button"
+                onPointerDown={keepFocus}
                 onClick={() => onInsertDialogue(name)}
-                className="px-3.5 py-1.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium hover:opacity-90"
+                className="px-3 py-1 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium"
               >
                 {name}
               </button>
             ))}
-            {characterNames.length === 0 && (
-              <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Aún no tienes personajes creados. Crea uno rápido abajo:
-              </span>
-            )}
           </div>
           <div className="flex gap-2">
             <input
@@ -1005,35 +1031,30 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                   onCreateAndUseChar();
                 }
               }}
-              placeholder="Nombre de personaje nuevo…"
-              className="flex-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+              placeholder="Nuevo personaje…"
+              className="flex-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 px-3 py-1 text-xs"
             />
             <button
               type="button"
               onClick={onCreateAndUseChar}
-              className="px-3.5 py-1.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold"
+              className={panelBtnPrimary}
             >
-              Crear y usar
+              Usar
             </button>
           </div>
         </div>
       )}
 
-      {/* Panel: Símbolos literarios en español */}
       {extraPanel === 'symbols' && (
-        <div className="pointer-events-auto w-full max-w-2xl max-h-[45vh] overflow-y-auto flex flex-col gap-2.5 p-4 rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-md">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold">
-              Símbolos y puntuación literaria
-            </span>
+        <div className="pointer-events-auto w-full max-w-xl flex flex-col gap-2 p-3 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-md mb-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold">Símbolos de escritura</span>
             <button
               type="button"
-              aria-label="Cerrar símbolos"
               onClick={() => onChangeExtraPanel('none')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold"
+              className="p-1 rounded-full hover:bg-light-surface dark:hover:bg-dark-surface"
             >
               <X className="w-3.5 h-3.5" />
-              <span>Salir</span>
             </button>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -1044,7 +1065,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                 title={sym.title}
                 onPointerDown={keepFocus}
                 onClick={() => onWrapSelection(sym.before, sym.after)}
-                className="h-8 min-w-10 px-2.5 rounded-xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-sm font-headline hover:border-accent-gold transition-colors"
+                className="h-7 min-w-9 px-2 rounded-xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
               >
                 {sym.label}
               </button>
@@ -1053,217 +1074,73 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         </div>
       )}
 
-      {/* Panel: Buscar y reemplazar */}
       {extraPanel === 'find' && (
-        <div className="pointer-events-auto w-full max-w-2xl max-h-[45vh] overflow-y-auto flex flex-col gap-2.5 p-4 rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-md">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold">
-              Buscar y reemplazar en el capítulo
-            </span>
+        <div className="pointer-events-auto w-full max-w-xl flex flex-col gap-2 p-3 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-md mb-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold">Buscar y reemplazar</span>
             <button
               type="button"
-              aria-label="Cerrar búsqueda"
               onClick={() => onChangeExtraPanel('none')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold"
+              className="p-1 rounded-full hover:bg-light-surface dark:hover:bg-dark-surface"
             >
               <X className="w-3.5 h-3.5" />
-              <span>Salir</span>
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             <input
               type="text"
               value={findQuery}
               onChange={(e) => onChangeFindQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  onFindNext();
-                }
-              }}
-              placeholder="Buscar texto…"
-              className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+              placeholder="Buscar…"
+              className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 px-3 py-1 text-xs"
             />
             <input
               type="text"
               value={replaceQuery}
               onChange={(e) => onChangeReplaceQuery(e.target.value)}
               placeholder="Reemplazar por…"
-              className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold"
+              className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 px-3 py-1 text-xs"
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex gap-1.5">
               <button
                 type="button"
                 onClick={onFindNext}
-                className="px-3.5 py-1.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium"
+                className={panelBtnPrimary}
               >
                 Siguiente
               </button>
               <button
                 type="button"
                 onClick={onReplaceAll}
-                className="px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold"
+                className={panelBtn}
               >
-                Reemplazar todo
+                Todo
               </button>
             </div>
             {findMessage && (
-              <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {findMessage}
-              </span>
+              <span className="text-[11px] opacity-75">{findMessage}</span>
             )}
           </div>
         </div>
       )}
 
-      {/* Métricas discretas flotantes */}
-      {!isSideDock && (
-        <p className="pointer-events-auto text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant px-3.5 py-1 rounded-full bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 border border-light-outline-variant/65 dark:border-dark-outline-variant/65 backdrop-blur-sm text-center shadow-xs">
-          {wordCount.toLocaleString('es')} pal. · {charCount.toLocaleString('es')}{' '}
-          car. · {wordCount > 0 ? `~${readingMinutes} min lectura · ` : ''}
-          {saveStatus}
-        </p>
-      )}
-
-      {/* Dock principal de herramientas */}
+      {/* BARRA SERENA: sin saturación al escribir */}
       <div
-        className={`pointer-events-auto relative border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md shadow-sm flex p-1 gap-0.5 ${
+        className={`pointer-events-auto relative border backdrop-blur-sm flex transition-colors ${
+          isWriting
+            ? 'p-1 gap-1 border-light-outline-variant/40 dark:border-dark-outline-variant/40 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 opacity-90'
+            : 'p-1 gap-0.5 border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 shadow-xs'
+        } ${
           isSideDock
-            ? 'flex-col max-h-[76vh] w-10 rounded-3xl items-center'
+            ? 'flex-col max-h-[72vh] w-9 rounded-2xl items-center'
             : 'items-center w-full max-w-full rounded-full'
         }`}
       >
-        {/* Botón flecha anterior */}
         {!expanded && canScrollPrev && (
           <button
             type="button"
-            aria-label={
-              isSideDock
-                ? 'Desplazar barra hacia arriba'
-                : 'Desplazar barra a la izquierda'
-            }
-            title={isSideDock ? 'Desplazar arriba' : 'Desplazar izquierda'}
             onPointerDown={keepFocus}
-            onClick={() => scrollByAmount(-220)}
-            className="w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 text-light-on-surface dark:text-dark-on-surface hover:border-accent-gold transition-colors"
-          >
-            {isSideDock ? (
-              <ArrowUp className="w-4 h-4" />
-            ) : (
-              <ChevronLeft className="w-4 h-4" />
-            )}
-          </button>
-        )}
-
-        {/* Contenedor desplazable o expandido */}
-        <div
-          ref={scrollRef}
-          onScroll={updateScrollArrows}
-          onWheel={handleWheel}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUpOrLeave}
-          onMouseLeave={handleMouseUpOrLeave}
-          onClickCapture={handleClickCapture}
-          className={
-            isSideDock
-              ? 'flex-1 min-h-0 flex flex-col items-center gap-0.5 overflow-y-auto no-scrollbar py-1 scroll-smooth cursor-grab active:cursor-grabbing'
-              : expanded
-                ? 'flex-1 flex flex-wrap items-center justify-center gap-1 py-0.5 px-1'
-                : 'flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar px-1 scroll-smooth cursor-grab active:cursor-grabbing'
-          }
-        >
-          {activeTools.length === 0 && (
-            <span className="px-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
-              Toca el botón de ajustes para elegir tus herramientas
-            </span>
-          )}
-          {barItems}
-        </div>
-
-        {/* Botón flecha siguiente */}
-        {!expanded && canScrollNext && (
-          <button
-            type="button"
-            aria-label={
-              isSideDock
-                ? 'Desplazar barra hacia abajo'
-                : 'Desplazar barra a la derecha'
-            }
-            title={isSideDock ? 'Desplazar abajo' : 'Desplazar derecha'}
-            onPointerDown={keepFocus}
-            onClick={() => scrollByAmount(220)}
-            className="w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 text-light-on-surface dark:text-dark-on-surface hover:border-accent-gold transition-colors"
-          >
-            {isSideDock ? (
-              <ArrowDown className="w-4 h-4" />
-            ) : (
-              <ChevronRight className="w-4 h-4" />
-            )}
-          </button>
-        )}
-
-        {/* Botón Posición de barra */}
-        <button
-          type="button"
-          title={dockButtonTitle}
-          aria-label="Cambiar posición de la barra"
-          onPointerDown={keepFocus}
-          onClick={cycleDockMode}
-          className={`w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 transition-colors border ${
-            isSideDock
-              ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
-              : 'border-light-outline-variant/65 dark:border-dark-outline-variant/65 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface'
-          }`}
-        >
-          <Columns2 className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Botón Expandir / Compactar */}
-        {!isSideDock && (
-          <button
-            type="button"
-            title={
-              expanded
-                ? 'Compactar en una sola fila desplazable'
-                : 'Mostrar todas las herramientas de la barra en varias filas'
-            }
-            aria-label={expanded ? 'Compactar barra' : 'Expandir barra'}
-            onPointerDown={keepFocus}
-            onClick={() => setExpanded((v) => !v)}
-            className={`w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 transition-colors border ${
-              expanded
-                ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
-                : 'border-light-outline-variant/65 dark:border-dark-outline-variant/65 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface'
-            }`}
-          >
-            {expanded ? (
-              <Rows2 className="w-3.5 h-3.5" />
-            ) : (
-              <LayoutGrid className="w-3.5 h-3.5" />
-            )}
-          </button>
-        )}
-
-        {/* Botón Mis herramientas */}
-        <button
-          type="button"
-          title="Elegir qué herramientas ver en la barra"
-          aria-label="Mis herramientas"
-          aria-expanded={manageOpen}
-          onPointerDown={keepFocus}
-          onClick={toggleManage}
-          className={`w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 transition-colors border ${
-            manageOpen
-              ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
-              : 'border-light-outline-variant/65 dark:border-dark-outline-variant/65 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface'
-          }`}
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
-  );
-};
+            onClick={() => scrollByAmount(-180)}
+            className="w-7 h-7 inline-flex items-center justify-center rounded-full shrink-0 hover:bg-light-surface dark:hover:bg-dark-surface

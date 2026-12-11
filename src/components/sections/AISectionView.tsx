@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import {
+  getGeminiApiKey,
+  saveGeminiApiKey,
+  removeGeminiApiKey,
+} from '../../lib/aiConfig';
+import {
   Check,
   Copy,
   Loader2,

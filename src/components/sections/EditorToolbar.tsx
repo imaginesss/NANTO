@@ -1,3 +1,796 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
+  BookA,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Columns2,
+  Copy,
+  Crosshair,
+  Download,
+  FileCode2,
+  FileText,
+  Heading2,
+  History,
+  Image as ImageIcon,
+  IndentIncrease,
+  Keyboard,
+  LayoutGrid,
+  Minus,
+  Pilcrow,
+  Quote,
+  Redo2,
+  Replace,
+  Rows2,
+  SlidersHorizontal,
+  Sparkles,
+  StickyNote,
+  Strikethrough,
+  Trash2,
+  Undo2,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { ChapterBlock, TextAlign } from '../../types/nanto';
+
+export type ExtraToolbarPanel = 'none' | 'who' | 'symbols' | 'find' | 'archive';
+export type DockMode = 'auto' | 'right' | 'left' | 'bottom';
+
+export interface EditorToolbarProps {
+  anchorRef?: React.RefObject<HTMLElement | null>;
+  isWriting?: boolean;
+  activeBlock?: ChapterBlock;
+  activeBlockIdx: number;
+  blockCount: number;
+  fontSize: number;
+  centerMode: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  extraPanel: ExtraToolbarPanel;
+  wordCount: number;
+  charCount: number;
+  saveStatus: string;
+  characterNames: string[];
+  newCharName: string;
+  findQuery: string;
+  replaceQuery: string;
+  findMessage: string;
+  onChangeExtraPanel: (panel: ExtraToolbarPanel) => void;
+  onChangeNewCharName: (v: string) => void;
+  onCreateAndUseChar: () => void;
+  onInsertDialogue: (name: string) => void;
+  onInsertNarrator: () => void;
+  onInsertParagraph: () => void;
+  onInsertSeparator: () => void;
+  onInsertImage: () => void;
+  onAddPin: () => void;
+  onDuplicateBlock: () => void;
+  onMoveBlock: (dir: -1 | 1) => void;
+  onRemoveBlock: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onWrapSelection: (before: string, after?: string) => void;
+  onToggleHeading: (level: 1 | 2) => void;
+  onToggleBlockquote: () => void;
+  onSetAlign: (al: TextAlign) => void;
+  onToggleIndent: () => void;
+  onChangeFontSize: (delta: number) => void;
+  onToggleCenterMode: () => void;
+  onChangeFindQuery: (v: string) => void;
+  onChangeReplaceQuery: (v: string) => void;
+  onFindNext: () => void;
+  onReplaceAll: () => void;
+  onCopyChapter: () => void;
+  onCopyAo3Html?: () => void;
+  onInsertMarkdown?: () => void;
+  onExportTxt: () => void;
+  onOpenVersionHistory?: () => void;
+  onOpenNotes: () => void;
+  onOpenReview: () => void;
+  onOpenRead: () => void;
+}
+type ToolId =
+  | 'dialogue'
+  | 'narrator'
+  | 'paragraph'
+  | 'separator'
+  | 'image'
+  | 'pin'
+  | 'bold'
+  | 'italic'
+  | 'strike'
+  | 'h1'
+  | 'h2'
+  | 'quote'
+  | 'alignLeft'
+  | 'alignCenter'
+  | 'alignRight'
+  | 'alignJustify'
+  | 'indent'
+  | 'symbols'
+  | 'dupBlock'
+  | 'moveUp'
+  | 'moveDown'
+  | 'delBlock'
+  | 'undo'
+  | 'redo'
+  | 'fontDown'
+  | 'fontUp'
+  | 'centerMode'
+  | 'find'
+  | 'archive'
+  | 'copy'
+  | 'exportTxt'
+  | 'notes'
+  | 'review'
+  | 'read';
+
+interface ToolMeta {
+  id: ToolId;
+  label: string;
+  icon: React.ReactNode;
+}
+
+const WRITING_TOOLS: ToolId[] = [
+  'undo',
+  'redo',
+  'dialogue',
+  'bold',
+  'italic',
+  'h1',
+  'symbols',
+];
+
+const IDLE_TOOLS: ToolId[] = [
+  'dialogue',
+  'fontUp',
+  'paragraph',
+  'review',
+  'archive',
+];
+
+const STORAGE_WRITING_KEY = 'nanto_toolbar_writing_v3';
+const STORAGE_IDLE_KEY = 'nanto_toolbar_idle_v3';
+const STORAGE_DOCK_KEY = 'nanto_toolbar_dock_v3';
+
+const SYMBOL_ITEMS = [
+  { label: '—', title: 'Raya de diálogo o inciso', before: '— ' },
+  { label: '«»', title: 'Comillas angulares', before: '«', after: '»' },
+  { label: '“”', title: 'Comillas tipográficas', before: '“', after: '”' },
+  { label: '…', title: 'Puntos suspensivos', before: '…' },
+  { label: '¿?', title: 'Signos de interrogación', before: '¿', after: '?' },
+  { label: '¡!', title: 'Signos de exclamación', before: '¡', after: '!' },
+  { label: '♪', title: 'Nota musical', before: '♪ ' },
+  { label: '✦', title: 'Destello narrativo', before: '✦ ' },
+];
+
+const ALL_TOOL_IDS: ToolId[] = [
+  'dialogue',
+  'narrator',
+  'paragraph',
+  'separator',
+  'image',
+  'pin',
+  'bold',
+  'italic',
+  'strike',
+  'h1',
+  'h2',
+  'quote',
+  'alignLeft',
+  'alignCenter',
+  'alignRight',
+  'alignJustify',
+  'indent',
+  'symbols',
+  'dupBlock',
+  'moveUp',
+  'moveDown',
+  'delBlock',
+  'undo',
+  'redo',
+  'fontDown',
+  'fontUp',
+  'centerMode',
+  'find',
+  'archive',
+  'copy',
+  'exportTxt',
+  'notes',
+  'review',
+  'read',
+];
+
+const DOCK_ORDER: DockMode[] = ['bottom', 'right', 'left', 'auto'];
+
+function readToolList(key: string, fallback: ToolId[]): ToolId[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return fallback;
+    const valid = new Set<ToolId>(ALL_TOOL_IDS);
+    const filtered = parsed.filter((id): id is ToolId => valid.has(id));
+    return filtered.length > 0 ? filtered : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function readDockMode(): DockMode {
+  try {
+    const raw = localStorage.getItem(STORAGE_DOCK_KEY);
+    if (raw === 'auto' || raw === 'right' || raw === 'left' || raw === 'bottom') {
+      return raw;
+    }
+    return 'bottom';
+  } catch {
+    return 'bottom';
+  }
+}
+export const EditorToolbar: React.FC<EditorToolbarProps> = ({
+  isWriting = false,
+  activeBlock,
+  activeBlockIdx,
+  blockCount,
+  centerMode,
+  canUndo,
+  canRedo,
+  extraPanel,
+  wordCount,
+  charCount,
+  saveStatus,
+  characterNames,
+  newCharName,
+  findQuery,
+  replaceQuery,
+  findMessage,
+  onChangeExtraPanel,
+  onChangeNewCharName,
+  onCreateAndUseChar,
+  onInsertDialogue,
+  onInsertNarrator,
+  onInsertParagraph,
+  onInsertSeparator,
+  onInsertImage,
+  onAddPin,
+  onDuplicateBlock,
+  onMoveBlock,
+  onRemoveBlock,
+  onUndo,
+  onRedo,
+  onWrapSelection,
+  onToggleHeading,
+  onToggleBlockquote,
+  onSetAlign,
+  onToggleIndent,
+  onChangeFontSize,
+  onToggleCenterMode,
+  onChangeFindQuery,
+  onChangeReplaceQuery,
+  onFindNext,
+  onReplaceAll,
+  onCopyChapter,
+  onCopyAo3Html,
+  onInsertMarkdown,
+  onExportTxt,
+  onOpenVersionHistory,
+  onOpenNotes,
+  onOpenReview,
+  onOpenRead,
+}) => {
+  const [writingToolIds, setWritingToolIds] = useState<ToolId[]>(() =>
+    readToolList(STORAGE_WRITING_KEY, WRITING_TOOLS)
+  );
+  const [idleToolIds, setIdleToolIds] = useState<ToolId[]>(() =>
+    readToolList(STORAGE_IDLE_KEY, IDLE_TOOLS)
+  );
+  const [dockMode, setDockMode] = useState<DockMode>(readDockMode);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const isDraggingRef = useRef(false);
+  const dragStartPosRef = useRef(0);
+  const dragStartScrollRef = useRef(0);
+  const dragMovedRef = useRef(false);
+
+  const currentIds = isWriting ? writingToolIds : idleToolIds;
+  const setCurrentIds = isWriting ? setWritingToolIds : setIdleToolIds;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_WRITING_KEY, JSON.stringify(writingToolIds));
+    } catch {
+      // ignore
+    }
+  }, [writingToolIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_IDLE_KEY, JSON.stringify(idleToolIds));
+    } catch {
+      // ignore
+    }
+  }, [idleToolIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_DOCK_KEY, dockMode);
+    } catch {
+      // ignore
+    }
+  }, [dockMode]);
+
+  useEffect(() => {
+    const onResize = () => setIsDesktopViewport(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const effectiveDock: Exclude<DockMode, 'auto'> = useMemo(() => {
+    if (dockMode !== 'auto') return dockMode;
+    return isDesktopViewport ? 'right' : 'bottom';
+  }, [dockMode, isDesktopViewport]);
+
+  const isSideDock = effectiveDock === 'left' || effectiveDock === 'right';
+
+  const allTools: Record<ToolId, ToolMeta> = useMemo(
+    () => ({
+      dialogue: {
+        id: 'dialogue',
+        label: 'Diálogo de personaje',
+        icon: <UserPlus className="w-4 h-4" strokeWidth={2} />,
+      },
+      narrator: {
+        id: 'narrator',
+        label: 'Línea de narrador',
+        icon: <UserPlus className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      paragraph: {
+        id: 'paragraph',
+        label: 'Nuevo párrafo',
+        icon: <Pilcrow className="w-4 h-4" strokeWidth={2} />,
+      },
+      separator: {
+        id: 'separator',
+        label: 'Separador de escena',
+        icon: <Sparkles className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      image: {
+        id: 'image',
+        label: 'Insertar imagen',
+        icon: <ImageIcon className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      pin: {
+        id: 'pin',
+        label: 'Nota adhesiva',
+        icon: <StickyNote className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      bold: {
+        id: 'bold',
+        label: 'Negrita',
+        icon: <span className="text-sm font-serif font-semibold leading-none">B</span>,
+      },
+      italic: {
+        id: 'italic',
+        label: 'Cursiva',
+        icon: <span className="text-sm font-serif italic leading-none">/</span>,
+      },
+      strike: {
+        id: 'strike',
+        label: 'Tachado',
+        icon: <Strikethrough className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      h1: {
+        id: 'h1',
+        label: 'Título o encabezado',
+        icon: <span className="text-sm font-serif font-semibold leading-none">H</span>,
+      },
+      h2: {
+        id: 'h2',
+        label: 'Subtítulo',
+        icon: <Heading2 className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      quote: {
+        id: 'quote',
+        label: 'Cita',
+        icon: <Quote className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      alignLeft: {
+        id: 'alignLeft',
+        label: 'Alinear izquierda',
+        icon: <AlignLeft className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      alignCenter: {
+        id: 'alignCenter',
+        label: 'Centrar bloque',
+        icon: <AlignCenter className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      alignRight: {
+        id: 'alignRight',
+        label: 'Alinear derecha',
+        icon: <AlignRight className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      alignJustify: {
+        id: 'alignJustify',
+        label: 'Justificar bloque',
+        icon: <AlignJustify className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      indent: {
+        id: 'indent',
+        label: 'Sangría de párrafo',
+        icon: <IndentIncrease className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      symbols: {
+        id: 'symbols',
+        label: 'Símbolos',
+        icon: <Keyboard className="w-4 h-4" strokeWidth={1.9} />,
+      },
+      dupBlock: {
+        id: 'dupBlock',
+        label: 'Duplicar bloque',
+        icon: <Copy className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      moveUp: {
+        id: 'moveUp',
+        label: 'Subir bloque',
+        icon: <ArrowUp className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      moveDown: {
+        id: 'moveDown',
+        label: 'Bajar bloque',
+        icon: <ArrowDown className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      delBlock: {
+        id: 'delBlock',
+        label: 'Quitar bloque o voz',
+        icon: <Trash2 className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      undo: {
+        id: 'undo',
+        label: 'Deshacer',
+        icon: <Undo2 className="w-4 h-4" strokeWidth={2} />,
+      },
+      redo: {
+        id: 'redo',
+        label: 'Rehacer',
+        icon: <Redo2 className="w-4 h-4" strokeWidth={2} />,
+      },
+      fontDown: {
+        id: 'fontDown',
+        label: 'Reducir letra',
+        icon: <Minus className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      fontUp: {
+        id: 'fontUp',
+        label: 'Tamaño y formato',
+        icon: (
+          <span className="text-xs font-serif font-semibold tracking-tight leading-none">
+            Aa
+          </span>
+        ),
+      },
+      centerMode: {
+        id: 'centerMode',
+        label: 'Enfoque centrado',
+        icon: <Crosshair className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      find: {
+        id: 'find',
+        label: 'Buscar y reemplazar',
+        icon: <Replace className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      archive: {
+        id: 'archive',
+        label: 'Estadísticas y archivo',
+        icon: <BarChart3 className="w-4 h-4" strokeWidth={2} />,
+      },
+      copy: {
+        id: 'copy',
+        label: 'Copiar capítulo',
+        icon: <Copy className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      exportTxt: {
+        id: 'exportTxt',
+        label: 'Exportar .TXT',
+        icon: <Download className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      notes: {
+        id: 'notes',
+        label: 'Notas del capítulo',
+        icon: <FileText className="w-4 h-4" strokeWidth={1.8} />,
+      },
+      review: {
+        id: 'review',
+        label: 'Diccionario y estilo',
+        icon: <BookA className="w-4 h-4" strokeWidth={2} />,
+      },
+      read: {
+        id: 'read',
+        label: 'Modo lectura',
+        icon: <BookOpen className="w-4 h-4" strokeWidth={1.8} />,
+      },
+    }),
+    []
+  );
+  const activeTools = useMemo(
+    () => currentIds.map((id) => allTools[id]).filter(Boolean),
+    [currentIds, allTools]
+  );
+
+  const savedTools = useMemo(() => {
+    const activeSet = new Set(currentIds);
+    return ALL_TOOL_IDS.filter((id) => !activeSet.has(id)).map(
+      (id) => allTools[id]
+    );
+  }, [currentIds, allTools]);
+
+  const updateScrollArrows = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || expanded) {
+      setCanScrollPrev(false);
+      setCanScrollNext(false);
+      return;
+    }
+    if (isSideDock) {
+      setCanScrollPrev(el.scrollTop > 4);
+      setCanScrollNext(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+    } else {
+      setCanScrollPrev(el.scrollLeft > 4);
+      setCanScrollNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    }
+  }, [expanded, isSideDock]);
+
+  useEffect(() => {
+    updateScrollArrows();
+    const timer = window.setTimeout(updateScrollArrows, 60);
+    window.addEventListener('resize', updateScrollArrows);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', updateScrollArrows);
+    };
+  }, [activeTools.length, dockMode, expanded, isWriting, updateScrollArrows]);
+
+  const keepFocus = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+  };
+
+  const scrollByAmount = (delta: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (isSideDock) {
+      el.scrollBy({ top: delta, behavior: 'smooth' });
+    } else {
+      el.scrollBy({ left: delta, behavior: 'smooth' });
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = scrollRef.current;
+    if (!el || expanded) return;
+    if (!isSideDock && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+      updateScrollArrows();
+    }
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || expanded) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    isDraggingRef.current = true;
+    dragMovedRef.current = false;
+    dragStartPosRef.current = isSideDock ? e.clientY : e.clientX;
+    dragStartScrollRef.current = isSideDock ? el.scrollTop : el.scrollLeft;
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current || expanded) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const current = isSideDock ? e.clientY : e.clientX;
+    const delta = current - dragStartPosRef.current;
+    if (Math.abs(delta) > 4) dragMovedRef.current = true;
+    if (isSideDock) {
+      el.scrollTop = dragStartScrollRef.current - delta;
+    } else {
+      el.scrollLeft = dragStartScrollRef.current - delta;
+    }
+    updateScrollArrows();
+  };
+
+  const handleMouseUpOrLeave = () => {
+    isDraggingRef.current = false;
+  };
+
+  const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (dragMovedRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragMovedRef.current = false;
+    }
+  };
+
+  const moveTool = (id: ToolId, dir: -1 | 1) => {
+    setCurrentIds((prev) => {
+      const idx = prev.indexOf(id);
+      if (idx === -1) return prev;
+      const target = idx + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
+  const saveAway = (id: ToolId) => {
+    setCurrentIds((prev) => prev.filter((item) => item !== id));
+  };
+
+  const useNow = (id: ToolId) => {
+    setCurrentIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  };
+
+  const resetTools = () => {
+    setCurrentIds(isWriting ? WRITING_TOOLS : IDLE_TOOLS);
+  };
+
+  const cycleDockMode = () => {
+    setDockMode((cur) => {
+      const idx = DOCK_ORDER.indexOf(cur);
+      const next = DOCK_ORDER[(idx + 1) % DOCK_ORDER.length];
+      if (next === 'left' || next === 'right') setExpanded(false);
+      return next;
+    });
+  };
+
+  const runTool = (id: ToolId) => {
+    switch (id) {
+      case 'dialogue':
+        setManageOpen(false);
+        onChangeExtraPanel(extraPanel === 'who' ? 'none' : 'who');
+        return;
+      case 'narrator':
+        onInsertNarrator();
+        return;
+      case 'paragraph':
+        onInsertParagraph();
+        return;
+      case 'separator':
+        onInsertSeparator();
+        return;
+      case 'image':
+        onInsertImage();
+        return;
+      case 'pin':
+        onAddPin();
+        return;
+      case 'bold':
+        onWrapSelection('**', '**');
+        return;
+      case 'italic':
+        onWrapSelection('_', '_');
+        return;
+      case 'strike':
+        onWrapSelection('~~', '~~');
+        return;
+      case 'h1':
+        onToggleHeading(1);
+        return;
+      case 'h2':
+        onToggleHeading(2);
+        return;
+      case 'quote':
+        onToggleBlockquote();
+        return;
+      case 'alignLeft':
+        onSetAlign('left');
+        return;
+      case 'alignCenter':
+        onSetAlign('center');
+        return;
+      case 'alignRight':
+        onSetAlign('right');
+        return;
+      case 'alignJustify':
+        onSetAlign('justify');
+        return;
+      case 'indent':
+        onToggleIndent();
+        return;
+      case 'symbols':
+        setManageOpen(false);
+        onChangeExtraPanel(extraPanel === 'symbols' ? 'none' : 'symbols');
+        return;
+      case 'dupBlock':
+        onDuplicateBlock();
+        return;
+      case 'moveUp':
+        onMoveBlock(-1);
+        return;
+      case 'moveDown':
+        onMoveBlock(1);
+        return;
+      case 'delBlock':
+        onRemoveBlock();
+        return;
+      case 'undo':
+        onUndo();
+        return;
+      case 'redo':
+        onRedo();
+        return;
+      case 'fontDown':
+        onChangeFontSize(-2);
+        return;
+      case 'fontUp':
+        onChangeFontSize(2);
+        return;
+      case 'centerMode':
+        onToggleCenterMode();
+        return;
+      case 'find':
+        setManageOpen(false);
+        onChangeExtraPanel(extraPanel === 'find' ? 'none' : 'find');
+        return;
+      case 'archive':
+        setManageOpen(false);
+        onChangeExtraPanel(extraPanel === 'archive' ? 'none' : 'archive');
+        return;
+      case 'copy':
+        onCopyChapter();
+        return;
+      case 'exportTxt':
+        onExportTxt();
+        return;
+      case 'notes':
+        onOpenNotes();
+        return;
+      case 'review':
+        onOpenReview();
+        return;
+      case 'read':
+        onOpenRead();
+        return;
+    }
+  };
+  const isToolActive = (id: ToolId): boolean => {
+    if (id === 'dialogue' && extraPanel === 'who') return true;
+    if (id === 'symbols' && extraPanel === 'symbols') return true;
+    if (id === 'find' && extraPanel === 'find') return true;
+    if (id === 'archive' && extraPanel === 'archive') return true;
+    if (id === 'centerMode' && centerMode) return true;
+    if (id === 'indent' && Boolean(activeBlock?.ind)) return true;
+    const curAlign = activeBlock?.al || 'left';
+    if (id === 'alignLeft' && curAlign === 'left') return true;
+    if (id === 'alignCenter' && curAlign === 'center') return true;
+    if (id === 'alignRight' && curAlign === 'right') return true;
+    if (id === 'alignJustify' && curAlign === 'justify') return true;
+    return false;
+  };
+
+  const isToolDisabled = (id: ToolId): boolean => {
+    if (id === 'undo') return !canUndo;
+    if (id === 'redo') return !canRedo;
+    if (id === 'moveUp') return activeBlockIdx <= 0;
+    if (id === 'moveDown') return activeBlockIdx >= blockCount - 1;
+    return false;
+  };
+
   const containerPositionClass =
     effectiveDock === 'right'
       ? 'fixed right-2 sm:right-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end gap-2 pointer-events-none'
@@ -189,6 +982,7 @@
           </div>
         </div>
       )}
+
       {extraPanel === 'who' && (
         <div className="pointer-events-auto w-full max-w-xl max-h-[40vh] overflow-y-auto flex flex-col gap-2.5 p-3.5 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-md mb-2">
           <div className="flex items-center justify-between">

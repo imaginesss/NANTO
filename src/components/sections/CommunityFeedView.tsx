@@ -2,13 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
-  Calendar,
   Heart,
   MessageCircle,
   Plus,
   RefreshCw,
   Search,
-  Send,
   Trash2,
   X,
 } from 'lucide-react';
@@ -30,7 +28,8 @@ import {
   toggleLikePublication,
   toggleSavePublication,
 } from '../../lib/communitySync';
-import { ComicReadStrip } from './ComicManhwaView';
+import { StorySheetView } from './StorySheetView';
+import { StoryReaderModal } from './StoryReaderModal';
 
 const FORMAT_LABELS: Record<PublicationFormat, string> = {
   novela: 'Novela / Texto',
@@ -78,7 +77,8 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
   >({});
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
 
-  // Lector modal
+  // Ficha intermedia de la obra y lector directo
+  const [sheetPub, setSheetPub] = useState<PublicationDoc | null>(null);
   const [readingPub, setReadingPub] = useState<PublicationDoc | null>(null);
   const [comments, setComments] = useState<PublicationComment[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
@@ -146,7 +146,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
     if (!initialOpenPubId || publications.length === 0) return;
     const target = publications.find((p) => p.id === initialOpenPubId);
     if (target) {
-      setReadingPub(target);
+      setSheetPub(target);
       onClearInitialOpenPub?.();
     }
   }, [initialOpenPubId, publications, onClearInitialOpenPub]);
@@ -162,7 +162,6 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
       .catch(() => setComments([]))
       .finally(() => setLoadingComments(false));
   }, [readingPub]);
-
   const openPublishModal = () => {
     setPubError('');
     if (projects.length > 0) {
@@ -268,6 +267,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
     try {
       await deletePublication(pubId);
       setPublications((prev) => prev.filter((p) => p.id !== pubId));
+      if (sheetPub?.id === pubId) setSheetPub(null);
       if (readingPub?.id === pubId) setReadingPub(null);
       showToast('Publicación eliminada.');
     } catch {
@@ -318,7 +318,6 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
   const timelineWorks = Array.from(
     new Set(timelineEvents.map((e) => (e[3] || '').trim()).filter(Boolean))
   );
-
   return (
     <div className="flex flex-col gap-5">
       {toast && (
@@ -429,7 +428,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                 {pub.cover && (
                   <button
                     type="button"
-                    onClick={() => setReadingPub(pub)}
+                    onClick={() => setSheetPub(pub)}
                     className="h-40 w-full overflow-hidden bg-black/20"
                   >
                     <img
@@ -486,7 +485,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                   {/* Título y metadata limpia */}
                   <button
                     type="button"
-                    onClick={() => setReadingPub(pub)}
+                    onClick={() => setSheetPub(pub)}
                     className="text-left flex flex-col gap-1 flex-1"
                   >
                     <span className="text-[11px] text-light-primary dark:text-accent-gold font-medium">
@@ -530,11 +529,11 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => setReadingPub(pub)}
+                        onClick={() => setSheetPub(pub)}
                         className="inline-flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
                       >
                         <MessageCircle className="w-4 h-4" />
-                        Leer / comentar
+                        Ver ficha
                       </button>
                     </div>
 
@@ -742,210 +741,50 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
         </div>
       )}
 
-      {/* LECTOR INTEGRADO + COMENTARIOS */}
-      {readingPub && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
-          <div className="w-full max-w-3xl max-h-[92vh] rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-surface flex flex-col overflow-hidden shadow-2xl">
-            <header className="px-5 py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <span className="text-[11px] text-light-primary dark:text-accent-gold font-medium">
-                  {FORMAT_LABELS[readingPub.format]}
-                </span>
-                <h2 className="font-headline text-xl font-semibold truncate">
-                  {readingPub.title}
-                  {readingPub.chapterTitle ? ` · ${readingPub.chapterTitle}` : ''}
-                </h2>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleToggleLike(readingPub.id)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs ${
-                    likesMap[readingPub.id]?.liked ? 'text-rose-500' : ''
-                  }`}
-                >
-                  <Heart
-                    className={`w-3.5 h-3.5 ${
-                      likesMap[readingPub.id]?.liked ? 'fill-current' : ''
-                    }`}
-                  />
-                  <span className="font-mono tabular-nums">
-                    {likesMap[readingPub.id]?.count || 0}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleToggleSave(readingPub)}
-                  className={`p-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant ${
-                    savedIds.has(readingPub.id) ? 'text-accent-gold' : ''
-                  }`}
-                >
-                  <Bookmark
-                    className={`w-3.5 h-3.5 ${
-                      savedIds.has(readingPub.id) ? 'fill-current' : ''
-                    }`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReadingPub(null)}
-                  className="p-2 rounded-lg hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </header>
-
-            <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-6 flex flex-col gap-6">
-              <button
-                type="button"
-                onClick={() => {
-                  const uid = readingPub.authorId;
-                  setReadingPub(null);
-                  onOpenAuthorProfile(uid);
-                }}
-                className="self-start flex items-center gap-2 text-xs hover:underline"
-              >
-                {readingPub.authorAvatar ? (
-                  <img
-                    src={readingPub.authorAvatar}
-                    alt={readingPub.authorName}
-                    referrerPolicy="no-referrer"
-                    className="w-6 h-6 rounded-full object-cover"
-                  />
-                ) : (
-                  <span className="w-6 h-6 rounded-full bg-accent-gold text-light-on-primary-container text-[11px] font-semibold flex items-center justify-center">
-                    {(readingPub.authorName || 'E')[0].toUpperCase()}
-                  </span>
-                )}
-                <span className="font-medium">{readingPub.authorName}</span>
-                {readingPub.authorHandle && (
-                  <span className="opacity-70">@{readingPub.authorHandle}</span>
-                )}
-              </button>
-
-              {readingPub.format === 'cronologia' ? (
-                <div className="flex flex-col gap-3 border-l-2 border-accent-gold pl-4">
-                  {(readingPub.timelineEvents || []).map((ev, i) => (
-                    <div
-                      key={i}
-                      className="rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5"
-                    >
-                      <div className="flex items-center gap-2 text-xs text-light-primary dark:text-accent-gold font-mono">
-                        <Calendar className="w-3.5 h-3.5" />
-                        <span>{ev.moment || `Evento ${i + 1}`}</span>
-                        {ev.work && <span className="opacity-70">· {ev.work}</span>}
-                      </div>
-                      <h4 className="font-headline text-lg font-semibold mt-1">
-                        {ev.title}
-                      </h4>
-                      {ev.details && (
-                        <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1 whitespace-pre-wrap">
-                          {ev.details}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : readingPub.format === 'manhwa_texto' ||
-                readingPub.format === 'manhwa_imagen' ? (
-                <ComicReadStrip
-                  blocks={
-                    readingPub.blocks?.length
-                      ? readingPub.blocks
-                      : [{ t: readingPub.contentText || '' }]
-                  }
-                  characters={[]}
-                  variant={readingPub.format}
-                  fontSize={19}
-                />
-              ) : (
-                <div className="font-headline text-lg leading-relaxed whitespace-pre-wrap max-w-2xl mx-auto w-full">
-                  {readingPub.contentText || 'Sin contenido.'}
-                </div>
-              )}
-
-              {/* Comentarios reales */}
-              <section className="pt-5 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-3">
-                <h3 className="text-sm font-semibold">
-                  Comentarios ({comments.length})
-                </h3>
-
-                <form
-                  onSubmit={(e) => void handleAddComment(e)}
-                  className="flex items-center gap-2"
-                >
-                  <input
-                    type="text"
-                    maxLength={1000}
-                    value={commentDraft}
-                    onChange={(e) => setCommentDraft(e.target.value)}
-                    placeholder="Escribe un comentario respetuoso…"
-                    className="flex-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 text-xs outline-none focus:border-accent-gold"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sendingComment || !commentDraft.trim()}
-                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium disabled:opacity-40"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Enviar
-                  </button>
-                </form>
-
-                {loadingComments ? (
-                  <p className="text-xs opacity-65">Cargando comentarios…</p>
-                ) : comments.length === 0 ? (
-                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Aún no hay comentarios. Inicia la conversación.
-                  </p>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {comments.map((c) => {
-                      const canDel =
-                        c.authorId === currentUser.uid ||
-                        readingPub.authorId === currentUser.uid;
-                      return (
-                        <div
-                          key={c.id}
-                          className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-3 flex items-start justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setReadingPub(null);
-                                onOpenAuthorProfile(c.authorId);
-                              }}
-                              className="text-xs font-semibold hover:underline"
-                            >
-                              {c.authorName}
-                            </button>
-                            <span className="text-[10px] opacity-60 ml-2">
-                              {formatDateShort(c.createdAtMs)}
-                            </span>
-                            <p className="text-xs mt-1 whitespace-pre-wrap leading-relaxed">
-                              {c.text}
-                            </p>
-                          </div>
-                          {canDel && (
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteComment(c.id)}
-                              className="p-1 text-red-500 hover:bg-red-500/15 rounded"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            </div>
-          </div>
+      {/* FICHA PREVIA DE LA OBRA */}
+      {sheetPub && !readingPub && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-light-background dark:bg-dark-background">
+          <StorySheetView
+            publication={sheetPub}
+            likesCount={likesMap[sheetPub.id]?.count || 0}
+            liked={Boolean(likesMap[sheetPub.id]?.liked)}
+            onBack={() => setSheetPub(null)}
+            onToggleLike={() => void handleToggleLike(sheetPub.id)}
+            onOpenAuthorProfile={(uid) => {
+              const current = sheetPub;
+              setSheetPub(null);
+              if (uid) onOpenAuthorProfile(uid);
+              else setSheetPub(current);
+            }}
+            onStartReading={() => {
+              const target = sheetPub;
+              setSheetPub(null);
+              setReadingPub(target);
+            }}
+          />
         </div>
+      )}
+
+      {/* LECTOR DIRECTO */}
+      {readingPub && (
+        <StoryReaderModal
+          publication={readingPub}
+          currentUser={currentUser}
+          likesCount={likesMap[readingPub.id]?.count || 0}
+          liked={Boolean(likesMap[readingPub.id]?.liked)}
+          saved={savedIds.has(readingPub.id)}
+          comments={comments}
+          loadingComments={loadingComments}
+          commentDraft={commentDraft}
+          sendingComment={sendingComment}
+          onCommentDraftChange={setCommentDraft}
+          onAddComment={(e) => void handleAddComment(e)}
+          onDeleteComment={(commentId) => void handleDeleteComment(commentId)}
+          onToggleLike={() => void handleToggleLike(readingPub.id)}
+          onToggleSave={() => void handleToggleSave(readingPub)}
+          onOpenAuthorProfile={onOpenAuthorProfile}
+          onClose={() => setReadingPub(null)}
+        />
       )}
     </div>
   );

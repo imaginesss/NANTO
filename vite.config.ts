@@ -5,9 +5,11 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const repoBase = '/NANTO/'; // Ajusta si el nombre exacto de tu repo en GitHub es distinto
+
 export default defineConfig(() => {
   return {
-    base: '/',
+    base: repoBase,
     plugins: [
       react(),
       tailwindcss(),
@@ -25,13 +27,13 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: '/',
+          id: repoBase,
           name: 'Nanto',
           short_name: 'Nanto',
           description:
             'Espacio de escritura creativa, biblioteca, personajes, universos, cronologías y mapas narrativos.',
-          start_url: '/',
-          scope: '/',
+          start_url: repoBase,
+          scope: repoBase,
           display: 'standalone',
           orientation: 'any',
           theme_color: '#000000',
@@ -39,19 +41,19 @@ export default defineConfig(() => {
           lang: 'es',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${repoBase}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${repoBase}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${repoBase}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -62,7 +64,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
           globIgnores: ['**/assets/aistudio/**'],
-          navigateFallback: '/index.html',
+          navigateFallback: `${repoBase}index.html`,
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -111,7 +113,7 @@ export default defineConfig(() => {
     },
     server: {
       host: '0.0.0.0',
-      port: 3000,
+port: 3000,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
@@ -119,4 +121,4 @@ export default defineConfig(() => {
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };
-});
+});      

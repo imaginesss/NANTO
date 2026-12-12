@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
   Calendar,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Heart,
   MessageCircle,
@@ -37,8 +39,55 @@ function formatDateShort(ms: number): string {
   }
 }
 
+function renderFormattedInline(text: string): React.ReactNode {
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_)/g);
+  return tokens.map((token, idx) => {
+    if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+      return (
+        <strong key={idx} className="font-bold">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (
+      ((token.startsWith('*') && token.endsWith('*')) ||
+        (token.startsWith('_') && token.endsWith('_'))) &&
+      token.length > 2
+    ) {
+      return (
+        <em key={idx} className="italic">
+          {token.slice(1, -1)}
+        </em>
+      );
+    }
+    return <React.Fragment key={idx}>{token}</React.Fragment>;
+  });
+}
+
+const FormattedRichText: React.FC<{
+  text: string;
+  className?: string;
+  style?: React.CSSProperties;
+}> = ({ text, className = '', style }) => {
+  const lines = text.split('\n');
+  return (
+    <div style={style} className={className}>
+      {lines.map((line, idx) =>
+        line.trim() === '' ? (
+          <div key={idx} className="h-3" />
+        ) : (
+          <p key={idx} className="mb-3 last:mb-0">
+            {renderFormattedInline(line)}
+          </p>
+        )
+      )}
+    </div>
+  );
+};
+
 export interface StoryReaderModalProps {
   publication: PublicationDoc;
+  chapters?: PublicationDoc[];
   currentUser: AuthorIdentity;
   likesCount: number;
   liked: boolean;
@@ -53,11 +102,13 @@ export interface StoryReaderModalProps {
   onToggleLike: () => void;
   onToggleSave: () => void;
   onOpenAuthorProfile: (uid: string) => void;
+  onSelectChapter?: (chapter: PublicationDoc) => void;
   onClose: () => void;
 }
 
 export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
   publication,
+  chapters = [],
   currentUser,
   likesCount,
   liked,
@@ -72,11 +123,14 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
   onToggleLike,
   onToggleSave,
   onOpenAuthorProfile,
+  onSelectChapter,
   onClose,
 }) => {
   const [fontSize, setFontSize] = useState<number>(18);
   const [showReaderControls, setShowReaderControls] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [readProgress, setReadProgress] = useState(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -86,62 +140,127 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+    setReadProgress(0);
+  }, [publication.id]);
+
+  const orderedChapters = useMemo(() => {
+    if (!chapters.length) return [publication];
+    const exists = chapters.some((c) => c.id === publication.id);
+    return exists ? chapters : [publication, ...chapters];
+  }, [chapters, publication]);
+
+  const currentChapterIdx = orderedChapters.findIndex(
+    (c) => c.id === publication.id
+  );
+  const prevChapter =
+    currentChapterIdx > 0 ? orderedChapters[currentChapterIdx - 1] : null;
+  const nextChapter =
+    currentChapterIdx >= 0 && currentChapterIdx < orderedChapters.length - 1
+      ? orderedChapters[currentChapterIdx + 1]
+      : null;
+
   const isComic =
     publication.format === 'manhwa_texto' ||
     publication.format === 'manhwa_imagen';
   const isTimeline = publication.format === 'cronologia';
 
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    if (maxScroll <= 0) {
+      setReadProgress(100);
+      return;
+    }
+    setReadProgress(Math.min(100, Math.max(0, (el.scrollTop / maxScroll) * 100)));
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface flex flex-col">
       {/* Cabecera directa tipo lector web */}
-      <header className="sticky top-0 z-20 h-14 px-3 sm:px-5 border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 bg-light-background/95 dark:bg-dark-background/95 backdrop-blur-sm flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors shrink-0"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Volver</span>
-        </button>
+      <header className="sticky top-0 z-20 border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 bg-light-background/95 dark:bg-dark-background/95 backdrop-blur-sm">
+        <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Volver</span>
+          </button>
 
-        <div className="min-w-0 text-center flex-1 px-1">
-          <p className="text-xs font-semibold truncate">{publication.title}</p>
-          {publication.chapterTitle && (
-            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-              {publication.chapterTitle}
-            </p>
-          )}
-        </div>
+          <div className="min-w-0 text-center flex-1 px-1">
+            <p className="text-xs font-semibold truncate">{publication.title}</p>
+            {orderedChapters.length > 1 && onSelectChapter ? (
+              <select
+                aria-label="Seleccionar episodio"
+                value={publication.id}
+                onChange={(e) => {
+                  const chosen = orderedChapters.find(
+                    (c) => c.id === e.target.value
+                  );
+                  if (chosen) onSelectChapter(chosen);
+                }}
+                className="mt-0.5 max-w-full bg-transparent text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant font-medium outline-none truncate cursor-pointer"
+              >
+                {orderedChapters.map((ch, idx) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.chapterTitle
+                      ? `Ep. ${idx + 1}: ${ch.chapterTitle}`
+                      : `Episodio ${idx + 1}`}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              publication.chapterTitle && (
+                <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                  {publication.chapterTitle}
+                </p>
+              )
+            )}
+          </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {!isComic && !isTimeline && (
+          <div className="flex items-center gap-1 shrink-0">
+            {!isComic && !isTimeline && (
+              <button
+                type="button"
+                onClick={() => setShowReaderControls((v) => !v)}
+                aria-label="Ajustar tamaño de texto"
+                title="Ajustar tamaño de texto"
+                className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors ${
+                  showReaderControls
+                    ? 'bg-accent-gold text-light-on-primary-container'
+                    : 'hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => setShowReaderControls((v) => !v)}
-              aria-label="Ajustar tamaño de texto"
-              title="Ajustar tamaño de texto"
+              onClick={onToggleSave}
+              aria-label={saved ? 'Quitar de guardados' : 'Guardar'}
               className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors ${
-                showReaderControls
-                  ? 'bg-accent-gold text-light-on-primary-container'
+                saved
+                  ? 'text-accent-gold'
                   : 'hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low'
               }`}
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <Bookmark className={`w-4 h-4 ${saved ? 'fill-current' : ''}`} />
             </button>
-          )}
+          </div>
+        </div>
 
-          <button
-            type="button"
-            onClick={onToggleSave}
-            aria-label={saved ? 'Quitar de guardados' : 'Guardar'}
-            className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors ${
-              saved
-                ? 'text-accent-gold'
-                : 'hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low'
-            }`}
-          >
-            <Bookmark className={`w-4 h-4 ${saved ? 'fill-current' : ''}`} />
-          </button>
+        {/* Barra de progreso de lectura */}
+        <div className="h-0.5 w-full bg-light-outline-variant/25 dark:bg-dark-outline-variant/25">
+          <div
+            style={{ width: `${readProgress}%` }}
+            className="h-full bg-accent-gold transition-[width] duration-150"
+          />
         </div>
       </header>
 
@@ -170,7 +289,11 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
       )}
 
       {/* Visor de lectura continuo */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto px-4 sm:px-6 py-6"
+      >
         <article className="max-w-2xl mx-auto flex flex-col gap-6">
           <div className="flex items-center justify-between gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant pb-3 border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40">
             <button
@@ -218,9 +341,10 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
                     {ev.title}
                   </h4>
                   {ev.details && (
-                    <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1 whitespace-pre-wrap">
-                      {ev.details}
-                    </p>
+                    <FormattedRichText
+                      text={ev.details}
+                      className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1 break-words"
+                    />
                   )}
                 </div>
               ))}
@@ -239,11 +363,44 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
               />
             </div>
           ) : (
-            <div
+            <FormattedRichText
+              text={publication.contentText || 'Sin contenido disponible.'}
               style={{ fontSize: `${fontSize}px`, lineHeight: 1.85 }}
-              className="font-headline whitespace-pre-wrap break-words"
-            >
-              {publication.contentText || 'Sin contenido disponible.'}
+              className="font-headline break-words"
+            />
+          )}
+
+          {/* Navegación entre episodios de la misma obra */}
+          {orderedChapters.length > 1 && onSelectChapter && (
+            <div className="grid grid-cols-2 gap-2.5 pt-4 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+              <button
+                type="button"
+                disabled={!prevChapter}
+                onClick={() => prevChapter && onSelectChapter(prevChapter)}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs font-medium disabled:opacity-35 hover:border-accent-gold transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {prevChapter
+                    ? prevChapter.chapterTitle || `Episodio ${currentChapterIdx}`
+                    : 'Primer episodio'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!nextChapter}
+                onClick={() => nextChapter && onSelectChapter(nextChapter)}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs font-medium disabled:opacity-35 hover:border-accent-gold transition-colors"
+              >
+                <span className="truncate">
+                  {nextChapter
+                    ? nextChapter.chapterTitle ||
+                      `Episodio ${currentChapterIdx + 2}`
+                    : 'Último episodio'}
+                </span>
+                <ChevronRight className="w-4 h-4 shrink-0" />
+              </button>
             </div>
           )}
 
@@ -337,9 +494,9 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
                             <span className="text-[10px] opacity-60 ml-2">
                               {formatDateShort(c.createdAtMs)}
                             </span>
-                            <p className="text-xs mt-1 whitespace-pre-wrap leading-relaxed">
-                              {c.text}
-                            </p>
+                            <div className="text-xs mt-1 leading-relaxed break-words">
+                              {renderFormattedInline(c.text)}
+                            </div>
                           </div>
                           {canDel && (
                             <button

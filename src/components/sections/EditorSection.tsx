@@ -44,7 +44,6 @@ import {
   Package,
   PenLine,
   Plus,
-  Scale,
   ShieldAlert,
   Sparkles,
   Users,
@@ -89,6 +88,33 @@ function useEditorKeyboardOpen(): boolean {
   return isOpen;
 }
 
+function useKeyboardBottomInset(): number {
+  const [inset, setInset] = useState(0);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const updateInset = () => {
+      const diff = Math.max(
+        0,
+        Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
+      );
+      setInset(diff > 140 ? diff : 0);
+    };
+
+    updateInset();
+    viewport.addEventListener('resize', updateInset);
+    viewport.addEventListener('scroll', updateInset);
+    return () => {
+      viewport.removeEventListener('resize', updateInset);
+      viewport.removeEventListener('scroll', updateInset);
+    };
+  }, []);
+
+  return inset;
+}
+
 export const EditorSection: React.FC<EditorSectionProps> = ({
   data,
   tab,
@@ -105,9 +131,9 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const chapter = project?.c[data.ch];
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'Capítulos' | 'Personajes' | 'Notas'>(
-    'Capítulos'
-  );
+  const [drawerTab, setDrawerTab] = useState<
+    'Capítulos' | 'Personajes' | 'Notas'
+  >('Capítulos');
   const [activeBlockIdx, setActiveBlockIdx] = useState(0);
   const [extraPanel, setExtraPanel] = useState<ExtraToolbarPanel>('none');
   const [newCharName, setNewCharName] = useState('');
@@ -121,6 +147,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const [isTypingFocused, setIsTypingFocused] = useState(false);
 
   const keyboardOpen = useEditorKeyboardOpen();
+  const keyboardInset = useKeyboardBottomInset();
   const hideBackButton =
     keyboardOpen || isTypingFocused || tab === 'Escribir';
 
@@ -130,6 +157,8 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const flushTimerRef = useRef<number | null>(null);
 
   const textareaRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
+  const blockWrapperRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const lastScrolledBlockRef = useRef<number | null>(null);
   const pinsContainerRef = useRef<HTMLDivElement>(null);
   const editorAreaRef = useRef<HTMLDivElement>(null);
 
@@ -139,6 +168,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     setDraftIdx(null);
     setDraftText('');
     setIsTypingFocused(false);
+    lastScrolledBlockRef.current = null;
   }, [data.cur, data.ch]);
 
   useEffect(() => {
@@ -170,6 +200,25 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       el.style.height = `${el.scrollHeight}px`;
     });
   }, [tab, fontSize, data.cur, data.ch]);
+
+  // Auto-scroll suave hacia el bloque activo al cambiar de bloque o enfocar
+  useEffect(() => {
+    if (tab !== 'Escribir' || !isTypingFocused) return;
+    if (lastScrolledBlockRef.current === activeBlockIdx && !data.center) return;
+    lastScrolledBlockRef.current = activeBlockIdx;
+
+    const targetEl =
+      blockWrapperRefs.current[activeBlockIdx] ||
+      textareaRefs.current[activeBlockIdx];
+    if (!targetEl) return;
+
+    requestAnimationFrame(() => {
+      targetEl.scrollIntoView({
+        block: data.center ? 'center' : 'nearest',
+        behavior: data.center ? 'auto' : 'smooth',
+      });
+    });
+  }, [tab, activeBlockIdx, isTypingFocused, data.center]);
 
   if (!project || !chapter) {
     return (
@@ -238,6 +287,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     });
     if (typeof focusIdx === 'number') {
       const clamped = Math.max(0, Math.min(focusIdx, safe.length - 1));
+      lastScrolledBlockRef.current = null;
       setActiveBlockIdx(clamped);
       setTimeout(() => {
         const ta = textareaRefs.current[clamped];
@@ -603,7 +653,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       ref={editorAreaRef}
       className="max-w-4xl w-full mx-auto flex flex-col gap-5"
     >
-      {/* Cajón lateral desplegable estilo video (botón de 3 líneas) */}
+      {/* Cajón lateral desplegable (botón de 3 líneas) */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
           <button
@@ -647,7 +697,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 type="button"
                 onClick={() => {
                   flushDraft();
-                  setDrawerOpenTab('Capítulos');
+                  setDrawerTab('Capítulos');
                   onChangeTab('Capítulos');
                   setDrawerOpen(false);
                 }}
@@ -828,7 +878,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
         </div>
       )}
 
-      {/* Cabecera superior: botón de 3 líneas (sin texto), botón retroceder (oculto con teclado) y desplegable de obra */}
+      {/* Cabecera superior: botón de 3 líneas, retroceder condicionado y desplegable de obra */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -1017,7 +1067,13 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
           project.mode ||
           (project.k === 'Manga / Cómic' ? 'manhwa_imagen' : 'texto')) ===
           'texto' && (
-          <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full lg:pb-36">
+          <div
+            style={{
+              paddingBottom:
+                keyboardInset > 0 ? `${keyboardInset + 156}px` : undefined,
+            }}
+            className="flex flex-col gap-4 max-w-2xl mx-auto w-full pb-52 sm:pb-44"
+          >
             <div className="text-center rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/75 dark:bg-dark-surface-container-low/75 px-5 py-4 shadow-xs">
               <h2 className="font-headline text-3xl sm:text-4xl font-medium">
                 {chapter.t || 'Sin título'}
@@ -1037,6 +1093,9 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                     return (
                       <div
                         key={i}
+                        ref={(el) => {
+                          blockWrapperRefs.current[i] = el;
+                        }}
                         className="flex flex-col items-center gap-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface/70 dark:bg-dark-surface/70 p-3"
                       >
                         <img
@@ -1066,6 +1125,9 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                   return (
                     <div
                       key={i}
+                      ref={(el) => {
+                        blockWrapperRefs.current[i] = el;
+                      }}
                       className={
                         block.w
                           ? 'pl-3.5 py-1.5 rounded-2xl bg-light-surface/70 dark:bg-dark-surface/70 border-l-2 border-accent-gold'
@@ -1093,6 +1155,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                           textIndent: block.ind ? '2em' : '0',
                         }}
                         onFocus={() => {
+                          lastScrolledBlockRef.current = null;
                           setActiveBlockIdx(i);
                           setDraftIdx(i);
                           setDraftText(block.t || '');

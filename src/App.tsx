@@ -9,7 +9,9 @@ import {
   CloudUpload,
   DownloadCloud,
   RotateCcw,
+  Settings,
   Sparkles,
+  User,
   X,
 } from 'lucide-react';
 import { useNantoStore } from './hooks/useNantoStore';
@@ -357,8 +359,8 @@ export default function App() {
 
       {/* Columna principal */}
       <div className="flex-1 min-w-0 max-w-full overflow-x-hidden flex flex-col">
-        {/* Cabecera móvil limpia */}
-        <header className="lg:hidden sticky top-0 z-20 h-14 px-4 flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-background/95 dark:bg-dark-background/95 backdrop-blur-sm">
+        {/* Cabecera móvil con Perfil y Ajustes arriba a la derecha */}
+        <header className="lg:hidden sticky top-0 z-20 h-14 px-3.5 flex items-center justify-between gap-2 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-background/95 dark:bg-dark-background/95 backdrop-blur-sm">
           <button
             type="button"
             onClick={() => navigate('inicio')}
@@ -367,16 +369,51 @@ export default function App() {
             <img
               src="/nanto-logo.png"
               alt="Logo de NANTO"
-              className="w-auto h-10 rounded object-contain"
+              className="w-auto h-9 rounded object-contain"
             />
-            <span className="font-headline text-lg font-semibold">NANTO</span>
+            <span className="font-headline text-base font-semibold">NANTO</span>
           </button>
 
-          <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant truncate px-2">
+          <span className="text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant truncate px-1 flex-1 text-center">
             {SECTION_LABELS[activeSection]}
           </span>
 
-          <span className="w-8 h-8 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setViewedProfileUid(null);
+                navigate('perfil');
+              }}
+              aria-label="Perfil"
+              title="Perfil"
+              aria-current={activeSection === 'perfil' ? 'page' : undefined}
+              className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors ${
+                activeSection === 'perfil'
+                  ? 'bg-accent-gold text-light-on-primary-container'
+                  : 'text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+              }`}
+            >
+              <User className="w-4 h-4" strokeWidth={1.9} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('configuracion')}
+              aria-label="Ajustes"
+              title="Ajustes"
+              aria-current={
+                activeSection === 'configuracion' ? 'page' : undefined
+              }
+              className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors ${
+                activeSection === 'configuracion'
+                  ? 'bg-accent-gold text-light-on-primary-container'
+                  : 'text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
+              }`}
+            >
+              <Settings className="w-4 h-4" strokeWidth={1.9} />
+            </button>
+          </div>
         </header>
 
         {/* Indicador de modo sin conexión */}

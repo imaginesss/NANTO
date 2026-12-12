@@ -29,7 +29,27 @@ import {
 } from './EditorSubViews';
 import { EditorToolbar, ExtraToolbarPanel } from './EditorToolbar';
 import { ComicManhwaView } from './ComicManhwaView';
-import { ArrowLeft, ChevronDown, LayoutGrid, PenLine } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Calendar,
+  ChevronDown,
+  FileText,
+  FolderKanban,
+  Home,
+  LayoutGrid,
+  Link2,
+  MapPin,
+  Menu,
+  Package,
+  PenLine,
+  Plus,
+  Scale,
+  ShieldAlert,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react';
 import {
   CanonView,
   DetectiveBoardView,
@@ -84,6 +104,10 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const project = data.p[data.cur];
   const chapter = project?.c[data.ch];
 
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'Capítulos' | 'Personajes' | 'Notas'>(
+    'Capítulos'
+  );
   const [activeBlockIdx, setActiveBlockIdx] = useState(0);
   const [extraPanel, setExtraPanel] = useState<ExtraToolbarPanel>('none');
   const [newCharName, setNewCharName] = useState('');
@@ -549,14 +573,276 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const handleCreateChapterFromDrawer = () => {
+    flushDraft();
+    const nextIdx = project.c.length;
+    onUpdateData((prev) => {
+      const nextP = [...prev.p];
+      const cur = nextP[prev.cur];
+      nextP[prev.cur] = {
+        ...cur,
+        c: [
+          ...cur.c,
+          {
+            t: `Capítulo ${nextIdx + 1}`,
+            x: '',
+            b: [{ t: '' }],
+            pins: [],
+            s: 'Borrador',
+          },
+        ],
+      };
+      return { ...prev, p: nextP, ch: nextIdx };
+    });
+    setDrawerOpen(false);
+    onChangeTab('Escribir');
+  };
   return (
     <div
       ref={editorAreaRef}
       className="max-w-4xl w-full mx-auto flex flex-col gap-5"
     >
-      {/* Cabecera superior con botón retroceder (oculto con teclado/escritura) y desplegable de obra */}
+      {/* Cajón lateral desplegable estilo video (botón de 3 líneas) */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          <button
+            type="button"
+            aria-label="Cerrar menú de obra"
+            onClick={() => setDrawerOpen(false)}
+            className="fixed inset-0 bg-black/55 backdrop-blur-[1px]"
+          />
+
+          <aside className="relative z-10 w-[82vw] max-w-sm h-full overflow-y-auto bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant p-4 flex flex-col gap-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+              <h2 className="font-headline text-2xl font-semibold truncate">
+                {project.t || 'Sin título'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Cerrar"
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Accesos rápidos superiores: Inicio, Capítulos, Proyecto */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  flushDraft();
+                  setDrawerOpen(false);
+                  onNavigate('inicio');
+                }}
+                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
+              >
+                <Home className="w-4 h-4" />
+                <span>Inicio</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  flushDraft();
+                  setDrawerOpenTab('Capítulos');
+                  onChangeTab('Capítulos');
+                  setDrawerOpen(false);
+                }}
+                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Capítulos</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  flushDraft();
+                  setDrawerOpen(false);
+                  onChangeTab('Obra');
+                }}
+                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
+              >
+                <FolderKanban className="w-4 h-4" />
+                <span>Proyecto</span>
+              </button>
+            </div>
+
+            {/* Pestañas internas del cajón: Capítulos | Personajes | Notas */}
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-xs">
+              {(['Capítulos', 'Personajes', 'Notas'] as const).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setDrawerTab(item)}
+                  className={`py-1.5 rounded-lg font-medium transition-colors ${
+                    drawerTab === item
+                      ? 'bg-accent-gold text-light-on-primary-container'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+
+            {drawerTab === 'Capítulos' && (
+              <div className="flex flex-col gap-2">
+                {project.c.map((ch, idx) => {
+                  const wordsK = (countWords(ch.x) / 1000).toFixed(1);
+                  const active = idx === data.ch;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        flushDraft();
+                        onUpdateData((prev) => ({ ...prev, ch: idx }));
+                        onChangeTab('Escribir');
+                        setDrawerOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left text-xs transition-colors ${
+                        active
+                          ? 'border-accent-gold bg-accent-gold/15 font-semibold'
+                          : 'border-light-outline-variant/50 dark:border-dark-outline-variant/50 bg-light-surface dark:bg-dark-surface hover:border-accent-gold'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono">{idx + 1}</span>
+                        <span className="truncate">
+                          {ch.t || 'Sin título'}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[11px] opacity-75 shrink-0">
+                        {wordsK}k
+                      </span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={handleCreateChapterFromDrawer}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:border-accent-gold"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nuevo capítulo</span>
+                </button>
+              </div>
+            )}
+
+            {drawerTab === 'Personajes' && (
+              <div className="flex flex-col gap-2">
+                {characterNames.length === 0 ? (
+                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant py-2">
+                    Aún no hay personajes registrados.
+                  </p>
+                ) : (
+                  characterNames.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        onOpenCharacter
+                          ? onOpenCharacter(name)
+                          : onNavigate('personajes');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl border border-light-outline-variant/50 dark:border-dark-outline-variant/50 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
+                    >
+                      {name}
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+
+            {drawerTab === 'Notas' && (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onChangeTab('Notas');
+                  }}
+                  className="w-full text-left px-3 py-2.5 rounded-xl border border-light-outline-variant/50 dark:border-dark-outline-variant/50 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
+                >
+                  Abrir notas del capítulo y obra
+                </button>
+              </div>
+            )}
+
+            {/* Sección Este universo */}
+            <div className="pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-2.5">
+              <span className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Este universo
+              </span>
+
+              <button
+                type="button"
+                onClick={() => {
+                  flushDraft();
+                  setDrawerOpen(false);
+                  onChangeTab('Conexiones');
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
+              >
+                <Link2 className="w-4 h-4" />
+                <span>Conexiones</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {(
+                  [
+                    ['Glosario', BookOpen, 'Glosario'],
+                    ['Lugares', MapPin, 'Mundo'],
+                    ['Notas', FileText, 'Notas'],
+                    ['Grupos', Users, 'Conexiones'],
+                    ['Poderes y reglas', Sparkles, 'Canon'],
+                    ['Eventos', Calendar, 'Historia'],
+                    ['Especies', ShieldAlert, 'Canon'],
+                    ['Objetos', Package, 'Detective'],
+                  ] as const
+                ).map(([label, IconComp, targetTab]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      flushDraft();
+                      setDrawerOpen(false);
+                      onChangeTab(targetTab);
+                    }}
+                    className="flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold"
+                  >
+                    <IconComp className="w-4 h-4" />
+                    <span className="text-center leading-tight">{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Cabecera superior: botón de 3 líneas (sin texto), botón retroceder (oculto con teclado) y desplegable de obra */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              flushDraft();
+              setDrawerOpen(true);
+            }}
+            aria-label="Abrir menú lateral"
+            className="w-9 h-9 rounded-xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low inline-flex items-center justify-center hover:border-accent-gold transition-colors shrink-0"
+          >
+            <Menu className="w-4 h-4" strokeWidth={2} />
+          </button>
+
           {!hideBackButton && (
             <button
               type="button"
@@ -568,33 +854,12 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               }}
               aria-label="Retroceder"
               title="Retroceder"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low text-sm font-medium hover:border-accent-gold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-accent-gold"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs sm:text-sm font-medium hover:border-accent-gold transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
               <span>Atrás</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => {
-              flushDraft();
-              onChangeTab(tab === 'Menú' ? 'Escribir' : 'Menú');
-            }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low text-sm font-medium hover:border-accent-gold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-accent-gold"
-          >
-            {tab === 'Menú' ? (
-              <>
-                <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
-                <span>Salir del menú</span>
-              </>
-            ) : (
-              <>
-                <LayoutGrid className="w-4 h-4" strokeWidth={1.75} />
-                <span>Menú de la obra</span>
-              </>
-            )}
-          </button>
 
           {data.p.length > 0 && (
             <div className="relative inline-flex items-center max-w-[12rem] sm:max-w-[16rem]">
@@ -613,7 +878,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                     ch: 0,
                   }));
                 }}
-                className="appearance-none w-full pl-3 pr-8 py-2 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs sm:text-sm font-medium text-light-on-surface dark:text-dark-on-surface outline-none focus:border-accent-gold truncate cursor-pointer"
+                className="appearance-none w-full pl-3 pr-8 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs sm:text-sm font-medium text-light-on-surface dark:text-dark-on-surface outline-none focus:border-accent-gold truncate cursor-pointer"
               >
                 {data.p.map((proj, idx) => (
                   <option key={proj.id || idx} value={idx}>
@@ -628,11 +893,15 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
             </div>
           )}
 
-          {tab !== 'Menú' && (
-            <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate hidden md:inline">
-              · Cap. {data.ch + 1}
-              {tab !== 'Escribir' ? ` · ${tab}` : ''}
-            </span>
+          {tab === 'Menú' && (
+            <button
+              type="button"
+              onClick={() => onChangeTab('Escribir')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium hover:border-accent-gold"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Cerrar menú</span>
+            </button>
           )}
         </div>
 
@@ -824,9 +1093,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                           textIndent: block.ind ? '2em' : '0',
                         }}
                         onFocus={() => {
-                          if (draftIdx !== null && draftIdx !== i) {
-                            flushDraft(draftIdx, draftText);
-                          }
                           setActiveBlockIdx(i);
                           setDraftIdx(i);
                           setDraftText(block.t || '');
@@ -843,25 +1109,21 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                         }}
                         onChange={(e) => {
                           const val = e.target.value;
+                          const el = e.currentTarget;
                           setDraftIdx(i);
                           setDraftText(val);
-                          const el = e.currentTarget;
-                          el.style.height = 'auto';
-                          el.style.height = `${el.scrollHeight}px`;
+
+                          requestAnimationFrame(() => {
+                            el.style.height = 'auto';
+                            el.style.height = `${el.scrollHeight}px`;
+                          });
 
                           if (flushTimerRef.current !== null) {
                             window.clearTimeout(flushTimerRef.current);
                           }
                           flushTimerRef.current = window.setTimeout(() => {
                             flushDraft(i, val);
-                          }, 300);
-
-                          if (data.center) {
-                            el.scrollIntoView({
-                              block: 'center',
-                              behavior: 'auto',
-                            });
-                          }
+                          }, 350);
                         }}
                         className="w-full bg-transparent border-0 p-0 resize-none overflow-hidden font-headline focus:outline-none"
                       />
@@ -1083,28 +1345,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
             <h2 className="font-headline text-3xl font-medium">Capítulos</h2>
             <button
               type="button"
-              onClick={() => {
-                const nextIdx = project.c.length;
-                onUpdateData((prev) => {
-                  const nextP = [...prev.p];
-                  const cur = nextP[prev.cur];
-                  nextP[prev.cur] = {
-                    ...cur,
-                    c: [
-                      ...cur.c,
-                      {
-                        t: `Capítulo ${nextIdx + 1}`,
-                        x: '',
-                        b: [{ t: '' }],
-                        pins: [],
-                        s: 'Borrador',
-                      },
-                    ],
-                  };
-                  return { ...prev, p: nextP, ch: nextIdx };
-                });
-                onChangeTab('Escribir');
-              }}
+              onClick={handleCreateChapterFromDrawer}
               className="px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-sm font-medium hover:opacity-90 transition-opacity"
             >
               + Capítulo

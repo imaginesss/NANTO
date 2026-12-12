@@ -137,7 +137,6 @@ export default function App() {
       return () => mq.removeEventListener('change', listener);
     }
   }, [themeModePref, setTheme]);
-
   const isOnline = useOnlineStatus();
   const cloudAuth = useCloudAuth({
     data,
@@ -148,7 +147,6 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>('inicio');
   const [editorTab, setEditorTab] = useState<EditorTab>('Escribir');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [editorFocused, setEditorFocused] = useState(false);
   const [focusedCharacterName, setFocusedCharacterName] = useState<string | null>(
@@ -189,7 +187,6 @@ export default function App() {
 
   const navigate = useCallback((section: SectionId) => {
     setActiveSection(section);
-    setMoreMenuOpen(false);
     if (section !== 'editor') {
       setEditorFocused(false);
     }
@@ -200,7 +197,6 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setNewProjectOpen(false);
-        setMoreMenuOpen(false);
         setGuideOpen(false);
       }
     };
@@ -726,17 +722,14 @@ export default function App() {
         </main>
       </div>
 
-      {/* Navegación móvil inferior + hoja Más */}
+      {/* Navegación móvil inferior */}
       <MobileNav
         activeSection={activeSection}
-        moreOpen={moreMenuOpen}
         hiddenForKeyboard={
           activeSection === 'editor' &&
           (editorFocused || editorTab === 'Escribir')
         }
         onNavigate={navigate}
-        onOpenMore={() => setMoreMenuOpen(true)}
-        onCloseMore={() => setMoreMenuOpen(false)}
         onOpenNewProject={() => setNewProjectOpen(true)}
       />
 

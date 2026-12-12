@@ -44,6 +44,7 @@ import {
   Package,
   PenLine,
   Plus,
+  Scale,
   ShieldAlert,
   Sparkles,
   Users,
@@ -135,6 +136,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     'Capítulos' | 'Personajes' | 'Notas'
   >('Capítulos');
   const [activeBlockIdx, setActiveBlockIdx] = useState(0);
+  const [focusedPinIdx, setFocusedPinIdx] = useState<number | null>(null);
   const [extraPanel, setExtraPanel] = useState<ExtraToolbarPanel>('none');
   const [newCharName, setNewCharName] = useState('');
   const [findQuery, setFindQuery] = useState('');
@@ -168,6 +170,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     setDraftIdx(null);
     setDraftText('');
     setIsTypingFocused(false);
+    setFocusedPinIdx(null);
     lastScrolledBlockRef.current = null;
   }, [data.cur, data.ch]);
 
@@ -406,14 +409,20 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
           )
         )
       : 20;
-    updateChapter({
-      pins: [...pins, { x: 52, y, c: PIN_COLORS[0], t: '' }],
-    });
+    const nextPins = [...pins, { x: 16, y, c: PIN_COLORS[0], t: '' }];
+    setFocusedPinIdx(nextPins.length - 1);
+    updateChapter({ pins: nextPins });
   };
 
   const updatePin = (idx: number, patch: Partial<StickyPin>) => {
     const next = pins.map((p, i) => (i === idx ? { ...p, ...patch } : p));
     updateChapter({ pins: next });
+  };
+
+  const convertPinToBlock = (pinText: string) => {
+    const clean = pinText.trim();
+    if (!clean) return;
+    insertBlock({ t: clean });
   };
 
   const startDragPin = (
@@ -556,16 +565,37 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     draftText,
   ]);
 
-  const handleMoveBlock = (dir: -1 | 1) => {
+  const moveBlockAt = (blockIdx: number, dir: -1 | 1) => {
     const currentBlocks = getCurrentBlocksWithDraft();
-    const safeIdx = Math.min(activeBlockIdx, currentBlocks.length - 1);
-    const targetIdx = safeIdx + dir;
+    const targetIdx = blockIdx + dir;
     if (targetIdx < 0 || targetIdx >= currentBlocks.length) return;
     const next = [...currentBlocks];
-    const [moved] = next.splice(safeIdx, 1);
+    const [moved] = next.splice(blockIdx, 1);
     next.splice(targetIdx, 0, moved);
     setBlocks(next, moved.img ? undefined : targetIdx);
     if (moved.img) setActiveBlockIdx(targetIdx);
+  };
+
+  const handleMoveBlock = (dir: -1 | 1) => {
+    const currentBlocks = getCurrentBlocksWithDraft();
+    const safeIdx = Math.min(activeBlockIdx, currentBlocks.length - 1);
+    moveBlockAt(safeIdx, dir);
+  };
+
+  const cycleBlockSpeaker = (blockIdx: number, currentSpeaker?: string) => {
+    const currentBlocks = getCurrentBlocksWithDraft();
+    const target = currentBlocks[blockIdx];
+    if (!target) return;
+    const pool =
+      characterNames.length > 0
+        ? characterNames
+        : ['Narrador', 'Personaje 1', 'Personaje 2'];
+    const curIdx = currentSpeaker ? pool.indexOf(currentSpeaker) : -1;
+    const nextSpeaker = pool[(curIdx + 1) % pool.length];
+    const next = currentBlocks.map((b, idx) =>
+      idx === blockIdx ? { ...b, w: nextSpeaker } : b
+    );
+    setBlocks(next, blockIdx);
   };
 
   const handleDuplicateBlock = () => {
@@ -1061,7 +1091,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
           />
         )}
 
-      {/* ESCRIBIR (EDITOR POR BLOQUES + POST-ITS) */}
+      {/* ESCRIBIR (EDITOR POR BLOQUES + POST-ITS MEJORADOS) */}
       {tab === 'Escribir' &&
         (chapter.mode ||
           project.mode ||
@@ -1134,11 +1164,50 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                           : ''
                       }
                     >
-                      {block.w && (
-                        <div className="text-xs font-semibold text-light-on-surface dark:text-accent-gold mb-0.5">
-                          {block.w}
+                      {(activeBlockIdx === i || Boolean(block.w)) && (
+                        <div className="flex items-center justify-between gap-2 mb-1 text-[11px]">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {block.w && (
+                              <span className="font-semibold text-light-on-surface dark:text-accent-gold truncate">
+                                {block.w}
+                              </span>
+                            )}
+                            {characterNames.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  cycleBlockSpeaker(i, block.w)
+                                }
+                                className="px-2 py-0.5 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold transition-colors"
+                              >
+                                Cambiar voz
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={i === 0}
+                              onClick={() => moveBlockAt(i, -1)}
+                              aria-label="Subir bloque"
+                              className="px-2 py-0.5 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low disabled:opacity-35 hover:border-accent-gold"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              disabled={i === blocks.length - 1}
+                              onClick={() => moveBlockAt(i, 1)}
+                              aria-label="Bajar bloque"
+                              className="px-2 py-0.5 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low disabled:opacity-35 hover:border-accent-gold"
+                            >
+                              ↓
+                            </button>
+                          </div>
                         </div>
                       )}
+
                       <textarea
                         ref={(el) => {
                           textareaRefs.current[i] = el;
@@ -1195,94 +1264,143 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 })}
               </div>
 
-              {/* Capa de post-its arrastrables */}
+              {/* Capa de post-its arrastrables mejorada */}
               <div className="absolute inset-0 pointer-events-none">
-                {pins.map((pin, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      left: `${pin.x}%`,
-                      top: `${pin.y}px`,
-                      backgroundColor: pin.c,
-                    }}
-                    className={`absolute pointer-events-auto rounded-2xl shadow-sm text-[#1F1C14] border border-black/10 ${
-                      pin.min ? 'w-10' : 'w-44'
-                    }`}
-                  >
+                {pins.map((pin, idx) => {
+                  const isFront = focusedPinIdx === idx;
+                  const clampedX = Math.max(0, Math.min(pin.x ?? 10, 58));
+
+                  return (
                     <div
-                      style={{ touchAction: 'none' }}
-                      onPointerDown={(e) =>
-                        startDragPin(
-                          e,
-                          idx,
-                          e.currentTarget.parentElement as HTMLDivElement
-                        )
-                      }
-                      className="cursor-move text-center py-0.5 text-xs select-none opacity-65"
-                      title="Arrastrar nota"
+                      key={idx}
+                      onPointerDown={() => setFocusedPinIdx(idx)}
+                      style={{
+                        left: `${clampedX}%`,
+                        top: `${Math.max(0, pin.y ?? 20)}px`,
+                        backgroundColor: pin.c,
+                        zIndex: isFront ? 20 : 10,
+                      }}
+                      className={`absolute pointer-events-auto rounded-2xl shadow-md text-[#1F1C14] border border-black/15 transition-shadow ${
+                        pin.min ? 'w-11' : 'w-48 sm:w-52'
+                      }`}
                     >
-                      ⠿
-                    </div>
-                    {!pin.min && (
-                      <>
-                        <textarea
-                          rows={3}
-                          value={pin.t}
-                          placeholder="Nota…"
-                          onChange={(e) =>
-                            updatePin(idx, { t: e.target.value })
-                          }
-                          className="w-full bg-transparent border-0 px-2.5 py-1 text-xs text-[#1F1C14] placeholder-black/45 resize-none focus:outline-none"
-                        />
-                        <div className="flex gap-1 px-2.5 pb-1.5 justify-between">
-                          {PIN_COLORS.map((color) => (
-                            <button
-                              key={color}
-                              type="button"
-                              aria-label="Cambiar color de nota"
-                              onClick={() => updatePin(idx, { c: color })}
-                              style={{ backgroundColor: color }}
-                              className="w-3.5 h-3.5 rounded-full border border-black/30"
-                            />
-                          ))}
-                        </div>
-                      </>
-                    )}
-                    <div className="flex justify-between px-1.5 pb-1 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => updatePin(idx, { min: !pin.min })}
-                        className="px-1.5"
-                        title={pin.min ? 'Expandir' : 'Minimizar'}
+                      <div
+                        style={{ touchAction: 'none' }}
+                        onPointerDown={(e) => {
+                          setFocusedPinIdx(idx);
+                          startDragPin(
+                            e,
+                            idx,
+                            e.currentTarget.parentElement as HTMLDivElement
+                          );
+                        }}
+                        className="cursor-grab active:cursor-grabbing flex items-center justify-between px-2.5 py-1 text-xs select-none opacity-75 border-b border-black/10"
+                        title="Arrastrar nota"
                       >
-                        {pin.min ? '▢' : '—'}
-                      </button>
+                        <span>⠿ Nota</span>
+                        {pin.min && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updatePin(idx, { min: false });
+                            }}
+                            className="px-1 font-semibold"
+                            title="Expandir"
+                          >
+                            ▢
+                          </button>
+                        )}
+                      </div>
+
                       {!pin.min && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (pin.t && confirmPinDel !== idx) {
-                              setConfirmPinDel(idx);
-                              return;
+                        <>
+                          <textarea
+                            rows={3}
+                            value={pin.t}
+                            placeholder="Anota una idea, escena o diálogo…"
+                            onFocus={() => setFocusedPinIdx(idx)}
+                            onChange={(e) =>
+                              updatePin(idx, { t: e.target.value })
                             }
-                            setConfirmPinDel(null);
-                            updateChapter({
-                              pins: pins.filter((_, i) => i !== idx),
-                            });
-                          }}
-                          onBlur={() => {
-                            if (confirmPinDel === idx) setConfirmPinDel(null);
-                          }}
-                          className={`px-1.5 rounded ${
-                            confirmPinDel === idx ? 'bg-red-600 text-white' : ''
-                          }`}
-                        >
-                          {confirmPinDel === idx ? '¿Borrar?' : '✕'}
-                        </button>
+                            className="w-full bg-transparent border-0 px-2.5 py-1.5 text-xs leading-relaxed text-[#1F1C14] placeholder-black/45 resize-none focus:outline-none"
+                          />
+
+                          <div className="flex items-center gap-1.5 px-2.5 pb-2 justify-between">
+                            {PIN_COLORS.map((color) => {
+                              const selected = pin.c === color;
+                              return (
+                                <button
+                                  key={color}
+                                  type="button"
+                                  aria-label="Cambiar color de nota"
+                                  onClick={() => updatePin(idx, { c: color })}
+                                  style={{ backgroundColor: color }}
+                                  className={`w-4 h-4 rounded-full border transition-transform ${
+                                    selected
+                                      ? 'border-black scale-110 ring-1 ring-black/40'
+                                      : 'border-black/25'
+                                  }`}
+                                />
+                              );
+                            })}
+                          </div>
+                        </>
                       )}
+
+                      <div className="flex items-center justify-between gap-1 px-2 pb-1.5 pt-0.5 text-[11px]">
+                        <div className="flex items-center gap-1">
+                          {!pin.min && (
+                            <button
+                              type="button"
+                              onClick={() => updatePin(idx, { min: true })}
+                              className="px-1.5 py-0.5 rounded hover:bg-black/10"
+                              title="Minimizar"
+                            >
+                              —
+                            </button>
+                          )}
+                          {!pin.min && pin.t.trim().length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => convertPinToBlock(pin.t)}
+                              className="px-2 py-0.5 rounded-full bg-black/10 hover:bg-black/20 font-medium"
+                              title="Insertar como bloque en el capítulo"
+                            >
+                              + Texto
+                            </button>
+                          )}
+                        </div>
+
+                        {!pin.min && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (pin.t && confirmPinDel !== idx) {
+                                setConfirmPinDel(idx);
+                                return;
+                              }
+                              setConfirmPinDel(null);
+                              updateChapter({
+                                pins: pins.filter((_, i) => i !== idx),
+                              });
+                            }}
+                            onBlur={() => {
+                              if (confirmPinDel === idx) setConfirmPinDel(null);
+                            }}
+                            className={`px-2 py-0.5 rounded-full font-medium ${
+                              confirmPinDel === idx
+                                ? 'bg-red-600 text-white'
+                                : 'hover:bg-black/10'
+                            }`}
+                          >
+                            {confirmPinDel === idx ? '¿Borrar?' : '✕'}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

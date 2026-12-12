@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
   Heart,
+  Layers,
   MessageCircle,
   Plus,
   RefreshCw,
@@ -49,6 +50,37 @@ function formatDateShort(ms: number): string {
   }
 }
 
+function renderFormattedInline(text: string): React.ReactNode {
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_)/g);
+  return tokens.map((token, idx) => {
+    if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (
+      ((token.startsWith('*') && token.endsWith('*')) ||
+        (token.startsWith('_') && token.endsWith('_'))) &&
+      token.length > 2
+    ) {
+      return (
+        <em key={idx} className="italic">
+          {token.slice(1, -1)}
+        </em>
+      );
+    }
+    return <React.Fragment key={idx}>{token}</React.Fragment>;
+  });
+}
+
+interface GroupedWork {
+  key: string;
+  primary: PublicationDoc;
+  episodes: PublicationDoc[];
+}
+
 interface CommunityFeedViewProps {
   currentUser: AuthorIdentity;
   projects: Project[];
@@ -69,7 +101,9 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
   const [publications, setPublications] = useState<PublicationDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [formatFilter, setFormatFilter] = useState<'all' | PublicationFormat>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | PublicationFormat>(
+    'all'
+  );
   const [searchQuery, setSearchQuery] = useState('');
 
   const [likesMap, setLikesMap] = useState<
@@ -88,6 +122,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
   // Modal publicar
   const [publishOpen, setPublishOpen] = useState(false);
   const [pubKind, setPubKind] = useState<'chapter' | 'timeline'>('chapter');
+  const [publishAllChapters, setPublishAllChapters] = useState(false);
   const [selProjIdx, setSelProjIdx] = useState(0);
   const [selChapIdx, setSelChapIdx] = useState(0);
   const [selFormat, setSelFormat] = useState<
@@ -110,14 +145,14 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
     setError('');
     try {
       const [pubs, saved] = await Promise.all([
-        listPublications(50),
+        listPublications(60),
         listSavedPublications(currentUser.uid),
       ]);
       setPublications(pubs);
       setSavedIds(new Set(saved.map((s) => s.pubId)));
 
       const likeEntries = await Promise.all(
-        pubs.slice(0, 30).map(async (p) => {
+        pubs.slice(0, 40).map(async (p) => {
           try {
             const st = await getPublicationLikes(p.id, currentUser.uid);
             return [p.id, st] as const;
@@ -162,8 +197,51 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
       .catch(() => setComments([]))
       .finally(() => setLoadingComments(false));
   }, [readingPub]);
+
+  // Agrupa episodios/capítulos de la misma obra por autor + título
+  const groupedWorks = useMemo<GroupedWork[]>(() => {
+    const map = new Map<string, PublicationDoc[]>();
+
+    for (const pub of publications) {
+      const normTitle = (pub.title || 'Sin título').trim().toLowerCase();
+      const key =
+        pub.format === 'cronologia'
+          ? `cronologia:${pub.id}`
+          : `${pub.authorId}::${normTitle}`;
+      const existing = map.get(key) || [];
+      existing.push(pub);
+      map.set(key, existing);
+    }
+
+    const result: GroupedWork[] = [];
+    map.forEach((items, key) => {
+      const sortedAsc = [...items].sort((a, b) => a.createdAtMs - b.createdAtMs);
+      const latest = [...items].sort((a, b) => b.createdAtMs - a.createdAtMs)[0];
+      result.push({
+        key,
+        primary: latest,
+        episodes: sortedAsc,
+      });
+    });
+
+    result.sort((a, b) => b.primary.createdAtMs - a.primary.createdAtMs);
+    return result;
+  }, [publications]);
+
+  const getEpisodesForPub = useCallback(
+    (pub: PublicationDoc | null): PublicationDoc[] => {
+      if (!pub) return [];
+      const found = groupedWorks.find((g) =>
+        g.episodes.some((ep) => ep.id === pub.id)
+      );
+      return found ? found.episodes : [pub];
+    },
+    [groupedWorks]
+  );
+
   const openPublishModal = () => {
     setPubError('');
+    setPublishAllChapters(false);
     if (projects.length > 0) {
       const p = projects[0];
       const ch = p.c[0];
@@ -192,33 +270,81 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
     setPubError('');
     setPublishing(true);
     try {
-      let created: PublicationDoc;
       if (pubKind === 'chapter') {
         const proj = projects[selProjIdx];
         if (!proj) throw new Error('Selecciona una obra válida.');
-        created = await publishChapterToCommunity({
+
+        if (publishAllChapters && proj.c.length > 0) {
+          const createdList: PublicationDoc[] = [];
+          for (let idx = 0; idx < proj.c.length; idx++) {
+            const chMode = proj.c[idx]?.mode || proj.mode;
+            const chFormat: 'novela' | 'manhwa_texto' | 'manhwa_imagen' =
+              chMode === 'manhwa_texto'
+                ? 'manhwa_texto'
+                : chMode === 'manhwa_imagen' || proj.k === 'Manga / Cómic'
+                  ? 'manhwa_imagen'
+                  : selFormat;
+            const doc = await publishChapterToCommunity({
+              author: currentUser,
+              project: proj,
+              chapterIndex: idx,
+              format: chFormat,
+              customSynopsis: synopsisDraft,
+            });
+            createdList.push(doc);
+          }
+          setPublications((prev) => [...createdList.reverse(), ...prev]);
+          setLikesMap((prev) => {
+            const next = { ...prev };
+            createdList.forEach((doc) => {
+              next[doc.id] = { count: 0, liked: false };
+            });
+            return next;
+          });
+          setPublishOpen(false);
+          showToast(
+            `${createdList.length} ${
+              createdList.length === 1
+                ? 'episodio publicado'
+                : 'episodios publicados'
+            } en la obra.`
+          );
+          return;
+        }
+
+        const created = await publishChapterToCommunity({
           author: currentUser,
           project: proj,
           chapterIndex: selChapIdx,
           format: selFormat,
           customSynopsis: synopsisDraft,
         });
+        setPublications((prev) => [created, ...prev]);
+        setLikesMap((prev) => ({
+          ...prev,
+          [created.id]: { count: 0, liked: false },
+        }));
+        setPublishOpen(false);
+        showToast('Publicado en la comunidad.');
       } else {
         if (timelineEvents.length === 0) {
           throw new Error('No tienes eventos en Planificación para compartir.');
         }
-        created = await publishTimelineToCommunity({
+        const created = await publishTimelineToCommunity({
           author: currentUser,
           title: timelineTitle,
           synopsis: synopsisDraft,
           events: timelineEvents,
           workFilter: timelineWork || undefined,
         });
+        setPublications((prev) => [created, ...prev]);
+        setLikesMap((prev) => ({
+          ...prev,
+          [created.id]: { count: 0, liked: false },
+        }));
+        setPublishOpen(false);
+        showToast('Cronología publicada en la comunidad.');
       }
-      setPublications((prev) => [created, ...prev]);
-      setLikesMap((prev) => ({ ...prev, [created.id]: { count: 0, liked: false } }));
-      setPublishOpen(false);
-      showToast('Publicado en la comunidad.');
     } catch (err) {
       setPubError(
         err instanceof Error ? err.message : 'No se pudo publicar.'
@@ -300,17 +426,19 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
     }
   };
 
-  const filtered = publications.filter((p) => {
-    if (formatFilter !== 'all' && p.format !== formatFilter) return false;
+  const filteredGroups = groupedWorks.filter(({ primary, episodes }) => {
+    if (formatFilter !== 'all' && primary.format !== formatFilter) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      return (
-        p.title.toLowerCase().includes(q) ||
-        (p.chapterTitle || '').toLowerCase().includes(q) ||
-        p.authorName.toLowerCase().includes(q) ||
-        (p.tags || '').toLowerCase().includes(q) ||
-        (p.synopsis || '').toLowerCase().includes(q)
+      const matchesAnyEp = episodes.some(
+        (ep) =>
+          ep.title.toLowerCase().includes(q) ||
+          (ep.chapterTitle || '').toLowerCase().includes(q) ||
+          ep.authorName.toLowerCase().includes(q) ||
+          (ep.tags || '').toLowerCase().includes(q) ||
+          (ep.synopsis || '').toLowerCase().includes(q)
       );
+      return matchesAnyEp;
     }
     return true;
   });
@@ -318,6 +446,9 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
   const timelineWorks = Array.from(
     new Set(timelineEvents.map((e) => (e[3] || '').trim()).filter(Boolean))
   );
+
+  const selectedProject =
+    projects[Math.min(selProjIdx, Math.max(0, projects.length - 1))];
   return (
     <div className="flex flex-col gap-5">
       {toast && (
@@ -370,7 +501,9 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
             title="Actualizar feed"
             className="p-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
+            />
           </button>
           <button
             type="button"
@@ -389,17 +522,17 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
         </p>
       )}
 
-      {/* Listado de publicaciones */}
+      {/* Listado de obras agrupadas */}
       {loading ? (
         <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant py-10 text-center">
           Cargando publicaciones de la comunidad…
         </p>
-      ) : filtered.length === 0 ? (
+      ) : filteredGroups.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-10 text-center flex flex-col items-center gap-3">
           <BookOpen className="w-8 h-8 opacity-40" />
           <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
             {publications.length === 0
-              ? 'Todavía no hay publicaciones en la comunidad. Sé el primero en compartir un capítulo, episodio manhwa o cronología.'
+              ? 'Todavía no hay publicaciones en la comunidad. Sé el primero en compartir una obra, episodio manhwa o cronología.'
               : 'No hay publicaciones que coincidan con este filtro.'}
           </p>
           <button
@@ -412,28 +545,32 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((pub) => {
-            const like = likesMap[pub.id] || { count: 0, liked: false };
-            const isSaved = savedIds.has(pub.id);
-            const isOwner = pub.authorId === currentUser.uid;
+          {filteredGroups.map(({ key, primary, episodes }) => {
+            const like = likesMap[primary.id] || { count: 0, liked: false };
+            const isSaved = savedIds.has(primary.id);
+            const isOwner = primary.authorId === currentUser.uid;
+            const totalWords = episodes.reduce(
+              (acc, ep) => acc + (ep.wordCount || 0),
+              0
+            );
             const excerpt =
-              pub.synopsis ||
-              (pub.contentText || '').replace(/\s+/g, ' ').slice(0, 150);
+              primary.synopsis ||
+              (primary.contentText || '').replace(/\s+/g, ' ').slice(0, 160);
 
             return (
               <article
-                key={pub.id}
+                key={key}
                 className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden flex flex-col"
               >
-                {pub.cover && (
+                {primary.cover && (
                   <button
                     type="button"
-                    onClick={() => setSheetPub(pub)}
+                    onClick={() => setSheetPub(primary)}
                     className="h-40 w-full overflow-hidden bg-black/20"
                   >
                     <img
-                      src={pub.cover}
-                      alt={pub.title}
+                      src={primary.cover}
+                      alt={primary.title}
                       className="w-full h-full object-cover hover:scale-[1.02] transition-transform"
                     />
                   </button>
@@ -444,28 +581,30 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={() => onOpenAuthorProfile(pub.authorId)}
+                      onClick={() => onOpenAuthorProfile(primary.authorId)}
                       className="flex items-center gap-2 min-w-0 text-left group"
                     >
-                      {pub.authorAvatar ? (
+                      {primary.authorAvatar ? (
                         <img
-                          src={pub.authorAvatar}
-                          alt={pub.authorName}
+                          src={primary.authorAvatar}
+                          alt={primary.authorName}
                           referrerPolicy="no-referrer"
                           className="w-7 h-7 rounded-full object-cover shrink-0"
                         />
                       ) : (
                         <span className="w-7 h-7 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold flex items-center justify-center shrink-0">
-                          {(pub.authorName || 'E')[0].toUpperCase()}
+                          {(primary.authorName || 'E')[0].toUpperCase()}
                         </span>
                       )}
                       <span className="min-w-0">
                         <span className="block text-xs font-semibold truncate group-hover:underline">
-                          {pub.authorName}
+                          {primary.authorName}
                         </span>
                         <span className="block text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                          {pub.authorHandle ? `@${pub.authorHandle}` : 'Escritor'} ·{' '}
-                          {formatDateShort(pub.createdAtMs)}
+                          {primary.authorHandle
+                            ? `@${primary.authorHandle}`
+                            : 'Escritor'}{' '}
+                          · {formatDateShort(primary.createdAtMs)}
                         </span>
                       </span>
                     </button>
@@ -474,7 +613,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                       <button
                         type="button"
                         title="Eliminar publicación"
-                        onClick={() => void handleDeletePub(pub.id)}
+                        onClick={() => void handleDeletePub(primary.id)}
                         className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/15 shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -485,26 +624,39 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                   {/* Título y metadata limpia */}
                   <button
                     type="button"
-                    onClick={() => setSheetPub(pub)}
+                    onClick={() => setSheetPub(primary)}
                     className="text-left flex flex-col gap-1 flex-1"
                   >
-                    <span className="text-[11px] text-light-primary dark:text-accent-gold font-medium">
-                      {FORMAT_LABELS[pub.format]} ·{' '}
-                      {pub.format === 'cronologia'
-                        ? `${pub.timelineEvents?.length || 0} eventos`
-                        : `${pub.wordCount.toLocaleString('es')} palabras`}
-                    </span>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-light-primary dark:text-accent-gold font-medium">
+                      <span>
+                        {FORMAT_LABELS[primary.format]} ·{' '}
+                        {primary.format === 'cronologia'
+                          ? `${primary.timelineEvents?.length || 0} eventos`
+                          : `${totalWords.toLocaleString('es')} palabras`}
+                      </span>
+                      {episodes.length > 1 && primary.format !== 'cronologia' && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent-gold/15 text-accent-gold">
+                          <Layers className="w-3 h-3" />
+                          {episodes.length} ep.
+                        </span>
+                      )}
+                    </div>
+
                     <h3 className="font-headline text-xl font-semibold leading-snug line-clamp-2">
-                      {pub.title}
+                      {primary.title}
                     </h3>
-                    {pub.chapterTitle && (
+
+                    {primary.chapterTitle && (
                       <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                        {pub.chapterTitle}
+                        {episodes.length > 1
+                          ? `Último: ${primary.chapterTitle}`
+                          : primary.chapterTitle}
                       </span>
                     )}
+
                     {excerpt && (
                       <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-3 mt-1 leading-relaxed">
-                        {excerpt}
+                        {renderFormattedInline(excerpt)}
                       </p>
                     )}
                   </button>
@@ -514,7 +666,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
-                        onClick={() => void handleToggleLike(pub.id)}
+                        onClick={() => void handleToggleLike(primary.id)}
                         className={`inline-flex items-center gap-1 transition-colors ${
                           like.liked
                             ? 'text-rose-500 font-medium'
@@ -522,14 +674,18 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                         }`}
                       >
                         <Heart
-                          className={`w-4 h-4 ${like.liked ? 'fill-current' : ''}`}
+                          className={`w-4 h-4 ${
+                            like.liked ? 'fill-current' : ''
+                          }`}
                         />
-                        <span className="font-mono tabular-nums">{like.count}</span>
+                        <span className="font-mono tabular-nums">
+                          {like.count}
+                        </span>
                       </button>
 
                       <button
                         type="button"
-                        onClick={() => setSheetPub(pub)}
+                        onClick={() => setSheetPub(primary)}
                         className="inline-flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
                       >
                         <MessageCircle className="w-4 h-4" />
@@ -540,7 +696,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                     <button
                       type="button"
                       title={isSaved ? 'Quitar de guardados' : 'Guardar'}
-                      onClick={() => void handleToggleSave(pub)}
+                      onClick={() => void handleToggleSave(primary)}
                       className={`p-1 rounded-md transition-colors ${
                         isSaved
                           ? 'text-accent-gold'
@@ -630,23 +786,42 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                       ))}
                     </select>
                   </label>
-                  <label className="flex flex-col gap-1">
-                    <span>Capítulo o episodio</span>
-                    <select
-                      value={Math.min(
-                        selChapIdx,
-                        (projects[selProjIdx]?.c.length || 1) - 1
-                      )}
-                      onChange={(e) => setSelChapIdx(Number(e.target.value))}
-                      className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
-                    >
-                      {(projects[selProjIdx]?.c || []).map((c, i) => (
-                        <option key={i} value={i}>
-                          {i + 1}. {c.t || 'Sin título'}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+
+                  {(selectedProject?.c.length || 0) > 1 && (
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={publishAllChapters}
+                        onChange={(e) => setPublishAllChapters(e.target.checked)}
+                        className="rounded accent-amber-500"
+                      />
+                      <span>
+                        Publicar todos los capítulos de la obra (
+                        {selectedProject.c.length})
+                      </span>
+                    </label>
+                  )}
+
+                  {!publishAllChapters && (
+                    <label className="flex flex-col gap-1">
+                      <span>Capítulo o episodio</span>
+                      <select
+                        value={Math.min(
+                          selChapIdx,
+                          (selectedProject?.c.length || 1) - 1
+                        )}
+                        onChange={(e) => setSelChapIdx(Number(e.target.value))}
+                        className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
+                      >
+                        {(selectedProject?.c || []).map((c, i) => (
+                          <option key={i} value={i}>
+                            {i + 1}. {c.t || 'Sin título'}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
                   <label className="flex flex-col gap-1">
                     <span>Formato de publicación</span>
                     <select
@@ -662,8 +837,12 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                       className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
                     >
                       <option value="novela">Novela / Relato clásico</option>
-                      <option value="manhwa_texto">Manhwa solo texto (vertical)</option>
-                      <option value="manhwa_imagen">Manhwa ilustrado (viñetas y globos)</option>
+                      <option value="manhwa_texto">
+                        Manhwa solo texto (vertical)
+                      </option>
+                      <option value="manhwa_imagen">
+                        Manhwa ilustrado (viñetas y globos)
+                      </option>
                     </select>
                   </label>
                 </div>
@@ -689,7 +868,9 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                       onChange={(e) => setTimelineWork(e.target.value)}
                       className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
                     >
-                      <option value="">Todos los eventos ({timelineEvents.length})</option>
+                      <option value="">
+                        Todos los eventos ({timelineEvents.length})
+                      </option>
                       {timelineWorks.map((w) => (
                         <option key={w} value={w}>
                           {w}
@@ -708,7 +889,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                 maxLength={1200}
                 value={synopsisDraft}
                 onChange={(e) => setSynopsisDraft(e.target.value)}
-                placeholder="Breve descripción para los lectores…"
+                placeholder="Breve descripción para los lectores (admite **negritas**)…"
                 className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
               />
             </label>
@@ -769,6 +950,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
       {readingPub && (
         <StoryReaderModal
           publication={readingPub}
+          chapters={getEpisodesForPub(readingPub)}
           currentUser={currentUser}
           likesCount={likesMap[readingPub.id]?.count || 0}
           liked={Boolean(likesMap[readingPub.id]?.liked)}
@@ -783,6 +965,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
           onToggleLike={() => void handleToggleLike(readingPub.id)}
           onToggleSave={() => void handleToggleSave(readingPub)}
           onOpenAuthorProfile={onOpenAuthorProfile}
+          onSelectChapter={(ep) => setReadingPub(ep)}
           onClose={() => setReadingPub(null)}
         />
       )}

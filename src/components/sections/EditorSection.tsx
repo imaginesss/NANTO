@@ -34,7 +34,9 @@ import {
   BookOpen,
   Calendar,
   ChevronDown,
+  Eye,
   FileText,
+  FlaskConical,
   FolderKanban,
   Home,
   LayoutGrid,
@@ -44,10 +46,9 @@ import {
   Package,
   PenLine,
   Plus,
-  Scale,
+  Search,
   ShieldAlert,
   Sparkles,
-  Users,
   X,
 } from 'lucide-react';
 import {
@@ -132,9 +133,12 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const chapter = project?.c[data.ch];
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<
-    'Capítulos' | 'Personajes' | 'Notas'
-  >('Capítulos');
+  const [drawerTab, setDrawerTab] = useState<'Capítulos' | 'Personajes'>(
+    'Capítulos'
+  );
+  const [notesFilter, setNotesFilter] = useState<
+    'todas' | 'capitulo' | 'escenas' | 'obra'
+  >('todas');
   const [activeBlockIdx, setActiveBlockIdx] = useState(0);
   const [focusedPinIdx, setFocusedPinIdx] = useState<number | null>(null);
   const [extraPanel, setExtraPanel] = useState<ExtraToolbarPanel>('none');
@@ -153,14 +157,12 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const hideBackButton =
     keyboardOpen || isTypingFocused || tab === 'Escribir';
 
-  // Borrador local para escribir sin trabas tecla a tecla
   const [draftIdx, setDraftIdx] = useState<number | null>(null);
   const [draftText, setDraftText] = useState<string>('');
   const flushTimerRef = useRef<number | null>(null);
 
   const textareaRefs = useRef<Array<HTMLTextAreaElement | null>>([]);
   const blockWrapperRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const lastScrolledBlockRef = useRef<number | null>(null);
   const pinsContainerRef = useRef<HTMLDivElement>(null);
   const editorAreaRef = useRef<HTMLDivElement>(null);
 
@@ -171,7 +173,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     setDraftText('');
     setIsTypingFocused(false);
     setFocusedPinIdx(null);
-    lastScrolledBlockRef.current = null;
   }, [data.cur, data.ch]);
 
   useEffect(() => {
@@ -194,34 +195,16 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const pins: StickyPin[] = chapter?.pins || [];
   const fontSize = data.size || 20;
 
-  // Auto-ajustar altura de textareas solo al cambiar de pestaña, capítulo o tamaño de fuente
   useEffect(() => {
     if (tab !== 'Escribir') return;
+    const prevScrollY = window.scrollY;
     textareaRefs.current.forEach((el) => {
       if (!el) return;
       el.style.height = 'auto';
       el.style.height = `${el.scrollHeight}px`;
     });
+    window.scrollTo({ top: prevScrollY, behavior: 'auto' });
   }, [tab, fontSize, data.cur, data.ch]);
-
-  // Auto-scroll suave hacia el bloque activo al cambiar de bloque o enfocar
-  useEffect(() => {
-    if (tab !== 'Escribir' || !isTypingFocused) return;
-    if (lastScrolledBlockRef.current === activeBlockIdx && !data.center) return;
-    lastScrolledBlockRef.current = activeBlockIdx;
-
-    const targetEl =
-      blockWrapperRefs.current[activeBlockIdx] ||
-      textareaRefs.current[activeBlockIdx];
-    if (!targetEl) return;
-
-    requestAnimationFrame(() => {
-      targetEl.scrollIntoView({
-        block: data.center ? 'center' : 'nearest',
-        behavior: data.center ? 'auto' : 'smooth',
-      });
-    });
-  }, [tab, activeBlockIdx, isTypingFocused, data.center]);
 
   if (!project || !chapter) {
     return (
@@ -237,6 +220,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       </div>
     );
   }
+
   const updateProject = (patch: Partial<Project>) => {
     onUpdateData((prev) => {
       const nextProjects = [...prev.p];
@@ -290,7 +274,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     });
     if (typeof focusIdx === 'number') {
       const clamped = Math.max(0, Math.min(focusIdx, safe.length - 1));
-      lastScrolledBlockRef.current = null;
       setActiveBlockIdx(clamped);
       setTimeout(() => {
         const ta = textareaRefs.current[clamped];
@@ -636,6 +619,12 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     void navigator.clipboard?.writeText(full);
   };
 
+  const getSlugName = () =>
+    (chapter.t || project.t || 'capitulo')
+      .toLowerCase()
+      .replace(/[^a-z0-9áéíóúñ]+/gi, '-')
+      .replace(/^-|-$/g, '') || 'capitulo';
+
   const handleExportChapterTxt = () => {
     flushDraft();
     const full = `${project.t || 'Obra'} — ${chapter.t || 'Capítulo'}\n\n${
@@ -645,13 +634,103 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const slug = (chapter.t || 'capitulo')
-      .toLowerCase()
-      .replace(/[^a-z0-9áéíóúñ]+/gi, '-')
-      .replace(/^-|-$/g, '');
-    a.download = `${slug || 'capitulo'}.txt`;
+    a.download = `${getSlugName()}.txt`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportPng = () => {
+    flushDraft();
+    const activeBlocks = getCurrentBlocksWithDraft();
+    const activeBlock =
+      activeBlocks[Math.min(activeBlockIdx, activeBlocks.length - 1)];
+
+    if (activeBlock?.img) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || 800;
+        canvas.height = img.naturalHeight || 800;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0);
+          const a = document.createElement('a');
+          a.href = canvas.toDataURL('image/png');
+          a.download = `${getSlugName()}.png`;
+          a.click();
+        }
+      };
+      img.src = activeBlock.img;
+      return;
+    }
+
+    const canvas = document.createElement('canvas');
+    const width = 1080;
+    const padding = 72;
+    const lineHeight = 38;
+    const textBody = (activeBlock?.t || chapter.x || '').trim() || 'Sin texto';
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.font = '24px Georgia, serif';
+    const rawParagraphs = textBody.split('\n');
+    const wrappedLines: string[] = [];
+
+    for (const para of rawParagraphs) {
+      const words = para.split(/\s+/).filter(Boolean);
+      if (!words.length) {
+        wrappedLines.push('');
+        continue;
+      }
+      let currentLine = '';
+      for (const word of words) {
+        const testLine = currentLine ? `${currentLine} ${word}` : word;
+        if (ctx.measureText(testLine).width > width - padding * 2) {
+          wrappedLines.push(currentLine);
+          currentLine = word;
+        } else {
+          currentLine = testLine;
+        }
+      }
+      if (currentLine) wrappedLines.push(currentLine);
+    }
+
+    const headerHeight = 140;
+    canvas.width = width;
+    canvas.height = Math.max(
+      640,
+      headerHeight + padding + wrappedLines.length * lineHeight + padding
+    );
+
+    ctx.fillStyle = '#14120E';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#E6B84C';
+    ctx.font = 'bold 34px Georgia, serif';
+    ctx.fillText(chapter.t || project.t || 'Capítulo', padding, padding + 10);
+
+    ctx.fillStyle = '#A8A29E';
+    ctx.font = '18px sans-serif';
+    ctx.fillText(
+      `${project.t || 'Obra'} · Capítulo ${data.ch + 1}`,
+      padding,
+      padding + 44
+    );
+
+    ctx.fillStyle = '#F5F5F4';
+    ctx.font = '24px Georgia, serif';
+    let yCursor = headerHeight + padding * 0.5;
+    for (const line of wrappedLines) {
+      ctx.fillText(line, padding, yCursor);
+      yCursor += lineHeight;
+    }
+
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `${getSlugName()}.png`;
+    a.click();
   };
 
   const handleCreateChapterFromDrawer = () => {
@@ -708,7 +787,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               </button>
             </div>
 
-            {/* Accesos rápidos superiores: Inicio, Capítulos, Proyecto */}
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
@@ -727,7 +805,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 type="button"
                 onClick={() => {
                   flushDraft();
-                  setDrawerTab('Capítulos');
                   onChangeTab('Capítulos');
                   setDrawerOpen(false);
                 }}
@@ -751,9 +828,21 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               </button>
             </div>
 
-            {/* Pestañas internas del cajón: Capítulos | Personajes | Notas */}
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-xs">
-              {(['Capítulos', 'Personajes', 'Notas'] as const).map((item) => (
+            <button
+              type="button"
+              onClick={() => {
+                flushDraft();
+                setDrawerOpen(false);
+                onChangeTab('Leer');
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-accent-gold text-light-on-primary-container text-xs font-semibold hover:opacity-95 transition-opacity"
+            >
+              <Eye className="w-4 h-4" />
+              <span>Modo lectura</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-xs">
+              {(['Capítulos', 'Personajes'] as const).map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -840,52 +929,23 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               </div>
             )}
 
-            {drawerTab === 'Notas' && (
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    flushDraft();
-                    setDrawerOpen(false);
-                    onChangeTab('Notas');
-                  }}
-                  className="w-full text-left px-3 py-2.5 rounded-xl border border-light-outline-variant/50 dark:border-dark-outline-variant/50 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
-                >
-                  Abrir notas del capítulo y obra
-                </button>
-              </div>
-            )}
-
-            {/* Sección Este universo */}
             <div className="pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-2.5">
               <span className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Este universo
               </span>
 
-              <button
-                type="button"
-                onClick={() => {
-                  flushDraft();
-                  setDrawerOpen(false);
-                  onChangeTab('Conexiones');
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
-              >
-                <Link2 className="w-4 h-4" />
-                <span>Conexiones</span>
-              </button>
-
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {(
                   [
+                    ['Conexiones y grupos', Link2, 'Conexiones'],
                     ['Glosario', BookOpen, 'Glosario'],
                     ['Lugares', MapPin, 'Mundo'],
                     ['Notas', FileText, 'Notas'],
-                    ['Grupos', Users, 'Conexiones'],
                     ['Poderes y reglas', Sparkles, 'Canon'],
                     ['Eventos', Calendar, 'Historia'],
                     ['Especies', ShieldAlert, 'Canon'],
                     ['Objetos', Package, 'Detective'],
+                    ['Documentos', FileText, 'Mundo'],
                   ] as const
                 ).map(([label, IconComp, targetTab]) => (
                   <button
@@ -896,7 +956,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                       setDrawerOpen(false);
                       onChangeTab(targetTab);
                     }}
-                    className="flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold"
+                    className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold"
                   >
                     <IconComp className="w-4 h-4" />
                     <span className="text-center leading-tight">{label}</span>
@@ -904,11 +964,58 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 ))}
               </div>
             </div>
+
+            <div className="pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-2">
+              <span className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Herramientas avanzadas
+              </span>
+
+              <div className="grid grid-cols-1 gap-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onChangeTab('Canon');
+                  }}
+                  className="w-full inline-flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold text-left"
+                >
+                  <Sparkles className="w-4 h-4 text-accent-gold shrink-0" />
+                  <span>Sistema Canon</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onChangeTab('Detective');
+                  }}
+                  className="w-full inline-flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold text-left"
+                >
+                  <Search className="w-4 h-4 text-accent-gold shrink-0" />
+                  <span>Modo detective</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onChangeTab('Laboratorio');
+                  }}
+                  className="w-full inline-flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold text-left"
+                >
+                  <FlaskConical className="w-4 h-4 text-accent-gold shrink-0" />
+                  <span>Laboratorio</span>
+                </button>
+              </div>
+            </div>
           </aside>
         </div>
       )}
 
-      {/* Cabecera superior: botón de 3 líneas, retroceder condicionado y desplegable de obra */}
+      {/* Cabecera superior */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -1091,7 +1198,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
           />
         )}
 
-      {/* ESCRIBIR (EDITOR POR BLOQUES + POST-ITS MEJORADOS) */}
+      {/* ESCRIBIR (EDITOR POR BLOQUES + POST-ITS) */}
       {tab === 'Escribir' &&
         (chapter.mode ||
           project.mode ||
@@ -1100,7 +1207,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
           <div
             style={{
               paddingBottom:
-                keyboardInset > 0 ? `${keyboardInset + 156}px` : undefined,
+                keyboardInset > 0 ? `${keyboardInset + 160}px` : undefined,
             }}
             className="flex flex-col gap-4 max-w-2xl mx-auto w-full pb-52 sm:pb-44"
           >
@@ -1224,7 +1331,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                           textIndent: block.ind ? '2em' : '0',
                         }}
                         onFocus={() => {
-                          lastScrolledBlockRef.current = null;
                           setActiveBlockIdx(i);
                           setDraftIdx(i);
                           setDraftText(block.t || '');
@@ -1242,12 +1348,22 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                         onChange={(e) => {
                           const val = e.target.value;
                           const el = e.currentTarget;
+                          const prevScrollY = window.scrollY;
                           setDraftIdx(i);
                           setDraftText(val);
 
                           requestAnimationFrame(() => {
+                            const prevHeight = el.offsetHeight;
                             el.style.height = 'auto';
-                            el.style.height = `${el.scrollHeight}px`;
+                            const nextHeight = el.scrollHeight;
+                            el.style.height = `${nextHeight}px`;
+                            const delta = nextHeight - prevHeight;
+                            if (delta > 0 && window.scrollY === prevScrollY) {
+                              window.scrollTo({
+                                top: prevScrollY,
+                                behavior: 'auto',
+                              });
+                            }
                           });
 
                           if (flushTimerRef.current !== null) {
@@ -1264,7 +1380,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 })}
               </div>
 
-              {/* Capa de post-its arrastrables mejorada */}
               <div className="absolute inset-0 pointer-events-none">
                 {pins.map((pin, idx) => {
                   const isFront = focusedPinIdx === idx;
@@ -1404,7 +1519,16 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               </div>
             </div>
 
-            {/* Barra profesional de herramientas */}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={handleExportPng}
+                className="px-3 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs font-medium hover:border-accent-gold transition-colors"
+              >
+                Descargar PNG
+              </button>
+            </div>
+
             <EditorToolbar
               anchorRef={editorAreaRef}
               activeBlock={
@@ -1519,6 +1643,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
             />
           </div>
         )}
+
       {/* CAPÍTULOS */}
       {tab === 'Capítulos' && (
         <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-5 sm:p-6 shadow-xs">
@@ -1597,195 +1722,289 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
         </div>
       )}
 
-      {/* FICHA DE OBRA */}
+      {/* FICHA DE OBRA MEJORADA */}
       {tab === 'Obra' && (
-        <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-5 sm:p-6 shadow-xs">
-          <h2 className="font-headline text-3xl font-medium">Ficha de obra</h2>
-          <label className="flex flex-col gap-1 text-sm">
-            <span>Título</span>
-            <input
-              type="text"
-              value={project.t}
-              onChange={(e) => updateProject({ t: e.target.value })}
-              className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
-            />
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-sm">
-              <span>Categoría</span>
-              <select
-                value={project.k || 'Novela'}
-                onChange={(e) => updateProject({ k: e.target.value })}
-                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
-              >
-                {PROJECT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span>Género</span>
-              <input
-                type="text"
-                value={project.g || ''}
-                onChange={(e) => updateProject({ g: e.target.value })}
-                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span>Universo</span>
-              <select
-                value={project.u || 'Canon'}
-                onChange={(e) => updateProject({ u: e.target.value })}
-                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
-              >
-                <option value="Canon">Canon</option>
-                <option value="Universo alternativo">
-                  Universo alternativo
-                </option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span>Formato</span>
-              <select
-                value={project.f || 'Historia larga'}
-                onChange={(e) => updateProject({ f: e.target.value })}
-                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
-              >
-                <option value="Historia larga">Historia larga</option>
-                <option value="Relato único">Relato único</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span>Modo de edición / lectura por defecto</span>
-              <select
-                value={
-                  project.mode ||
-                  (project.k === 'Manga / Cómic' ? 'manhwa_imagen' : 'texto')
-                }
-                onChange={(e) =>
-                  updateProject({ mode: e.target.value as WritingMode })
-                }
-                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
-              >
-                <option value="texto">Novela / Texto clásico</option>
-                <option value="manhwa_texto">
-                  Cómic / Manhwa solo texto (vertical)
-                </option>
-                <option value="manhwa_imagen">
-                  Cómic / Manhwa con viñetas y globos
-                </option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span>Estado</span>
-              <select
-                value={project.st || 'En progreso'}
-                onChange={(e) => updateProject({ st: e.target.value })}
-                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
-              >
-                {PROJECT_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span>Visibilidad en la nube</span>
-              <select
-                value={project.visibility || 'private'}
-                onChange={(e) =>
-                  updateProject({
-                    visibility:
-                      e.target.value === 'public' ? 'public' : 'private',
-                  })
-                }
-                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
-              >
-                <option value="private">Privada (solo tú)</option>
-                <option value="public">Pública (lista para comunidad)</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span>Etiquetas (separadas por comas)</span>
-              <input
-                type="text"
-                value={project.tags || ''}
-                onChange={(e) => updateProject({ tags: e.target.value })}
-                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
-              />
-            </label>
-          </div>
-
-          <div className="flex items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() =>
-                pickAndResizeImage({ maxSize: 400, quality: 0.78 }, (src) =>
-                  updateProject({ cover: src })
-                )
-              }
-              className="px-4 py-2 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold text-sm font-medium transition-colors"
-            >
-              {project.cover ? 'Cambiar portada' : 'Agregar portada'}
-            </button>
+        <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-5 sm:p-6 shadow-xs">
+          <div className="flex items-start justify-between gap-4 border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 pb-4">
+            <div>
+              <h2 className="font-headline text-3xl font-medium">
+                Ficha de obra
+              </h2>
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                {project.c.length}{' '}
+                {project.c.length === 1 ? 'capítulo' : 'capítulos'} ·{' '}
+                {project.st || 'En progreso'}
+              </p>
+            </div>
             {project.cover && (
-              <button
-                type="button"
-                onClick={() => updateProject({ cover: undefined })}
-                className="px-3 py-1.5 rounded-full text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
-              >
-                Quitar portada
-              </button>
+              <img
+                src={project.cover}
+                alt="Portada de la obra"
+                className="w-16 h-22 object-cover rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shrink-0"
+              />
             )}
           </div>
 
-          <label className="flex flex-col gap-1 text-sm">
-            <span>Sinopsis</span>
-            <textarea
-              rows={4}
-              value={project.s || ''}
-              onChange={(e) => updateProject({ s: e.target.value })}
-              className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2.5 text-sm"
-            />
-          </label>
+          <div className="flex flex-col gap-3 rounded-2xl bg-light-surface/65 dark:bg-dark-surface/65 p-4 border border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+            <span className="text-xs font-semibold uppercase tracking-wide text-accent-gold">
+              Identidad y sinopsis
+            </span>
+            <label className="flex flex-col gap-1 text-sm">
+              <span>Título</span>
+              <input
+                type="text"
+                value={project.t}
+                onChange={(e) => updateProject({ t: e.target.value })}
+                className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span>Sinopsis</span>
+              <textarea
+                rows={4}
+                value={project.s || ''}
+                placeholder="Resume de qué trata la historia…"
+                onChange={(e) => updateProject({ s: e.target.value })}
+                className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2.5 text-sm"
+              />
+            </label>
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  pickAndResizeImage({ maxSize: 400, quality: 0.78 }, (src) =>
+                    updateProject({ cover: src })
+                  )
+                }
+                className="px-4 py-2 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold text-sm font-medium transition-colors"
+              >
+                {project.cover ? 'Cambiar portada' : 'Agregar portada'}
+              </button>
+              {project.cover && (
+                <button
+                  type="button"
+                  onClick={() => updateProject({ cover: undefined })}
+                  className="px-3 py-1.5 rounded-full text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+                >
+                  Quitar portada
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-2xl bg-light-surface/65 dark:bg-dark-surface/65 p-4 border border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+            <span className="text-xs font-semibold uppercase tracking-wide text-accent-gold">
+              Clasificación y formato
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1 text-sm">
+                <span>Categoría</span>
+                <select
+                  value={project.k || 'Novela'}
+                  onChange={(e) => updateProject({ k: e.target.value })}
+                  className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
+                >
+                  {PROJECT_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span>Género</span>
+                <input
+                  type="text"
+                  value={project.g || ''}
+                  onChange={(e) => updateProject({ g: e.target.value })}
+                  className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span>Universo</span>
+                <select
+                  value={project.u || 'Canon'}
+                  onChange={(e) => updateProject({ u: e.target.value })}
+                  className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
+                >
+                  <option value="Canon">Canon</option>
+                  <option value="Universo alternativo">
+                    Universo alternativo
+                  </option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span>Formato</span>
+                <select
+                  value={project.f || 'Historia larga'}
+                  onChange={(e) => updateProject({ f: e.target.value })}
+                  className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
+                >
+                  <option value="Historia larga">Historia larga</option>
+                  <option value="Relato único">Relato único</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-2xl bg-light-surface/65 dark:bg-dark-surface/65 p-4 border border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+            <span className="text-xs font-semibold uppercase tracking-wide text-accent-gold">
+              Edición y visibilidad
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1 text-sm">
+                <span>Modo de edición / lectura por defecto</span>
+                <select
+                  value={
+                    project.mode ||
+                    (project.k === 'Manga / Cómic' ? 'manhwa_imagen' : 'texto')
+                  }
+                  onChange={(e) =>
+                    updateProject({ mode: e.target.value as WritingMode })
+                  }
+                  className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
+                >
+                  <option value="texto">Novela / Texto clásico</option>
+                  <option value="manhwa_texto">
+                    Cómic / Manhwa solo texto (vertical)
+                  </option>
+                  <option value="manhwa_imagen">
+                    Cómic / Manhwa con viñetas y globos
+                  </option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span>Estado</span>
+                <select
+                  value={project.st || 'En progreso'}
+                  onChange={(e) => updateProject({ st: e.target.value })}
+                  className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
+                >
+                  {PROJECT_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span>Visibilidad en la nube</span>
+                <select
+                  value={project.visibility || 'private'}
+                  onChange={(e) =>
+                    updateProject({
+                      visibility:
+                        e.target.value === 'public' ? 'public' : 'private',
+                    })
+                  }
+                  className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
+                >
+                  <option value="private">Privada (solo tú)</option>
+                  <option value="public">Pública (lista para comunidad)</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span>Etiquetas (separadas por comas)</span>
+                <input
+                  type="text"
+                  value={project.tags || ''}
+                  onChange={(e) => updateProject({ tags: e.target.value })}
+                  className="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-2 text-sm"
+                />
+              </label>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* NOTAS */}
+      {/* NOTAS MEJORADAS */}
       {tab === 'Notas' && (
         <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-5 sm:p-6 shadow-xs">
-          <h2 className="font-headline text-3xl font-medium">Notas</h2>
-          <label className="flex flex-col gap-1 text-sm">
-            <span>Notas de este capítulo</span>
-            <textarea
-              rows={6}
-              value={chapter.n || ''}
-              onChange={(e) => updateChapter({ n: e.target.value })}
-              className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-3.5 text-sm"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span>Escenas pendientes</span>
-            <textarea
-              rows={4}
-              value={chapter.e || ''}
-              onChange={(e) => updateChapter({ e: e.target.value })}
-              className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-3.5 text-sm"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span>Ideas generales de la obra</span>
-            <textarea
-              rows={6}
-              value={project.n || ''}
-              onChange={(e) => updateProject({ n: e.target.value })}
-              className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-3.5 text-sm"
-            />
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-headline text-3xl font-medium">Notas</h2>
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                Capítulo {data.ch + 1}: {chapter.t || 'Sin título'}
+              </p>
+            </div>
+            <div className="inline-flex gap-1 p-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-xs">
+              {(
+                [
+                  ['todas', 'Todas'],
+                  ['capitulo', 'Capítulo'],
+                  ['escenas', 'Escenas'],
+                  ['obra', 'Obra'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setNotesFilter(id)}
+                  className={`px-2.5 py-1 rounded-full font-medium transition-colors ${
+                    notesFilter === id
+                      ? 'bg-accent-gold text-light-on-primary-container'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(notesFilter === 'todas' || notesFilter === 'capitulo') && (
+            <label className="flex flex-col gap-1.5 text-sm rounded-2xl bg-light-surface/65 dark:bg-dark-surface/65 p-4 border border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Notas de este capítulo</span>
+                <span className="text-[11px] font-mono opacity-70">
+                  {(chapter.n || '').length} car.
+                </span>
+              </div>
+              <textarea
+                rows={6}
+                value={chapter.n || ''}
+                placeholder="Anotaciones de ritmo, detalles o continuidad de este capítulo…"
+                onChange={(e) => updateChapter({ n: e.target.value })}
+                className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-3.5 text-sm focus:outline-none focus:border-accent-gold"
+              />
+            </label>
+          )}
+
+          {(notesFilter === 'todas' || notesFilter === 'escenas') && (
+            <label className="flex flex-col gap-1.5 text-sm rounded-2xl bg-light-surface/65 dark:bg-dark-surface/65 p-4 border border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Escenas pendientes</span>
+                <span className="text-[11px] font-mono opacity-70">
+                  {(chapter.e || '').length} car.
+                </span>
+              </div>
+              <textarea
+                rows={4}
+                value={chapter.e || ''}
+                placeholder="Diálogos o escenas que faltan escribir o pulir…"
+                onChange={(e) => updateChapter({ e: e.target.value })}
+                className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-3.5 text-sm focus:outline-none focus:border-accent-gold"
+              />
+            </label>
+          )}
+
+          {(notesFilter === 'todas' || notesFilter === 'obra') && (
+            <label className="flex flex-col gap-1.5 text-sm rounded-2xl bg-light-surface/65 dark:bg-dark-surface/65 p-4 border border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Ideas generales de la obra</span>
+                <span className="text-[11px] font-mono opacity-70">
+                  {(project.n || '').length} car.
+                </span>
+              </div>
+              <textarea
+                rows={6}
+                value={project.n || ''}
+                placeholder="Giros futuros, arcos de personaje o ideas para toda la obra…"
+                onChange={(e) => updateProject({ n: e.target.value })}
+                className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-3.5 text-sm focus:outline-none focus:border-accent-gold"
+              />
+            </label>
+          )}
         </div>
       )}
 

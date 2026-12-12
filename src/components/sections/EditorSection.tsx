@@ -29,7 +29,7 @@ import {
 } from './EditorSubViews';
 import { EditorToolbar, ExtraToolbarPanel } from './EditorToolbar';
 import { ComicManhwaView } from './ComicManhwaView';
-import { ArrowLeft, LayoutGrid, PenLine } from 'lucide-react';
+import { ArrowLeft, ChevronDown, LayoutGrid, PenLine } from 'lucide-react';
 import {
   CanonView,
   DetectiveBoardView,
@@ -48,6 +48,25 @@ interface EditorSectionProps {
   onOpenCharacter?: (name: string) => void;
   onOpenStudio?: (openArtId?: string) => void;
   onEditorFocusChange: (focused: boolean) => void;
+}
+
+function useEditorKeyboardOpen(): boolean {
+  const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const update = () => {
+      setIsOpen(window.innerHeight - viewport.height > 140);
+    };
+
+    update();
+    viewport.addEventListener('resize', update);
+    return () => viewport.removeEventListener('resize', update);
+  }, []);
+
+  return isOpen;
 }
 
 export const EditorSection: React.FC<EditorSectionProps> = ({
@@ -75,6 +94,11 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
   const [confirmPinDel, setConfirmPinDel] = useState<number | null>(null);
   const [undoStack, setUndoStack] = useState<ChapterBlock[][]>([]);
   const [redoStack, setRedoStack] = useState<ChapterBlock[][]>([]);
+  const [isTypingFocused, setIsTypingFocused] = useState(false);
+
+  const keyboardOpen = useEditorKeyboardOpen();
+  const hideBackButton =
+    keyboardOpen || isTypingFocused || tab === 'Escribir';
 
   // Borrador local para escribir sin trabas tecla a tecla
   const [draftIdx, setDraftIdx] = useState<number | null>(null);
@@ -90,7 +114,14 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     setRedoStack([]);
     setDraftIdx(null);
     setDraftText('');
+    setIsTypingFocused(false);
   }, [data.cur, data.ch]);
+
+  useEffect(() => {
+    if (tab !== 'Escribir') {
+      setIsTypingFocused(false);
+    }
+  }, [tab]);
 
   useEffect(() => {
     return () => {
@@ -130,7 +161,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       </div>
     );
   }
-
   const updateProject = (patch: Partial<Project>) => {
     onUpdateData((prev) => {
       const nextProjects = [...prev.p];
@@ -415,7 +445,6 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     setFindMessage('Reemplazado (distingue mayúsculas).');
   };
 
-  // Atajos de teclado del editor en escritorio (Ctrl/Cmd + B / I / F / Z / Shift+Z)
   useEffect(() => {
     if (tab !== 'Escribir') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -525,9 +554,27 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       ref={editorAreaRef}
       className="max-w-4xl w-full mx-auto flex flex-col gap-5"
     >
-      {/* Cabecera superior limpia con botón de salida claro */}
+      {/* Cabecera superior con botón retroceder (oculto con teclado/escritura) y desplegable de obra */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
+          {!hideBackButton && (
+            <button
+              type="button"
+              onClick={() => {
+                flushDraft();
+                setIsTypingFocused(false);
+                onEditorFocusChange(false);
+                onNavigate('biblioteca');
+              }}
+              aria-label="Retroceder"
+              title="Retroceder"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low text-sm font-medium hover:border-accent-gold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-accent-gold"
+            >
+              <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+              <span>Atrás</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -549,9 +596,41 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
             )}
           </button>
 
+          {data.p.length > 0 && (
+            <div className="relative inline-flex items-center max-w-[12rem] sm:max-w-[16rem]">
+              <select
+                aria-label="Seleccionar obra"
+                value={data.cur}
+                onChange={(e) => {
+                  flushDraft();
+                  const nextIdx = Math.max(
+                    0,
+                    Math.min(Number(e.target.value), data.p.length - 1)
+                  );
+                  onUpdateData((prev) => ({
+                    ...prev,
+                    cur: nextIdx,
+                    ch: 0,
+                  }));
+                }}
+                className="appearance-none w-full pl-3 pr-8 py-2 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs sm:text-sm font-medium text-light-on-surface dark:text-dark-on-surface outline-none focus:border-accent-gold truncate cursor-pointer"
+              >
+                {data.p.map((proj, idx) => (
+                  <option key={proj.id || idx} value={idx}>
+                    {proj.t?.trim() ? proj.t : `Obra ${idx + 1}`}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="w-3.5 h-3.5 pointer-events-none absolute right-2.5 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                strokeWidth={1.75}
+              />
+            </div>
+          )}
+
           {tab !== 'Menú' && (
-            <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate hidden sm:inline">
-              {project.t || 'Sin título'} · Cap. {data.ch + 1}
+            <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate hidden md:inline">
+              · Cap. {data.ch + 1}
               {tab !== 'Escribir' ? ` · ${tab}` : ''}
             </span>
           )}
@@ -751,6 +830,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                           setActiveBlockIdx(i);
                           setDraftIdx(i);
                           setDraftText(block.t || '');
+                          setIsTypingFocused(true);
                           onEditorFocusChange(true);
                         }}
                         onBlur={() => {
@@ -758,6 +838,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                             i,
                             draftIdx === i ? draftText : block.t || ''
                           );
+                          setIsTypingFocused(false);
                           onEditorFocusChange(false);
                         }}
                         onChange={(e) => {

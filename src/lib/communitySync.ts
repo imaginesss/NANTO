@@ -1,3 +1,4 @@
+
 import {
   Timestamp,
   collection,
@@ -235,6 +236,38 @@ const DAILY_PROMPTS: Array<{ title: string; prompt: string; limitWords: string }
   },
 ];
 
+const PROFILES_CACHE_KEY = 'nanto_live_profiles_v1';
+const PUBS_CACHE_KEY = 'nanto_live_pubs_v1';
+
+function readStorageJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorageJson<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignorar si excede cuota
+  }
+}
+
+export function getCachedProfilesMap(): Record<string, PublicProfileDoc> {
+  return readStorageJson<Record<string, PublicProfileDoc>>(
+    PROFILES_CACHE_KEY,
+    {}
+  );
+}
+
+export function getCachedPublications(): PublicationDoc[] {
+  return readStorageJson<PublicationDoc[]>(PUBS_CACHE_KEY, []);
+}
+
 export function getTodayDateKey(date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -286,60 +319,9 @@ function cleanObj<T extends Record<string, unknown>>(obj: T): T {
   return out as T;
 }
 
-/* ==================== PERFILES PÚBLICOS Y SEGUIDORES ==================== */
-
-export async function listPublicProfiles(max = 40): Promise<PublicProfileDoc[]> {
-  const snap = await getDocs(query(collection(db, 'profiles'), limit(max)));
-  return snap.docs
-    .map((d) => {
-      const pd = d.data();
-      return {
-        uid: String(pd.uid || d.id),
-        name: String(pd.name || 'Escritor en NANTO'),
-        handle: String(pd.handle || ''),
-        bio: String(pd.bio || ''),
-        avatar: typeof pd.avatar === 'string' && pd.avatar ? pd.avatar : undefined,
-        banner: typeof pd.banner === 'string' && pd.banner ? pd.banner : undefined,
-        bannerPreset:
-          typeof pd.bannerPreset === 'string' && pd.bannerPreset
-            ? pd.bannerPreset
-            : undefined,
-        avatarFrame:
-          typeof pd.avatarFrame === 'string' && pd.avatarFrame
-            ? pd.avatarFrame
-            : undefined,
-        profileOrnament:
-          typeof pd.profileOrnament === 'string' && pd.profileOrnament
-            ? pd.profileOrnament
-            : undefined,
-        accentColor:
-          typeof pd.accentColor === 'string' && pd.accentColor
-            ? pd.accentColor
-            : undefined,
-        profileTitle:
-          typeof pd.profileTitle === 'string' && pd.profileTitle
-            ? pd.profileTitle
-            : undefined,
-        socialLinks: sanitizeSocialLinks(pd.socialLinks),
-        accountStatus: (pd.accountStatus === 'archived_old_book'
-          ? 'archived_old_book'
-          : 'active') as 'active' | 'archived_old_book',
-        worksCount: Number(pd.worksCount || 0),
-        totalWords: Number(pd.totalWords || 0),
-        lastActiveAtMs: tsMs(pd.lastActiveAt || pd.updatedAt),
-      };
-    })
-    .sort((a, b) => b.lastActiveAtMs - a.lastActiveAtMs);
-}
-
-export async function getPublicProfile(
-  uid: string
-): Promise<PublicProfileDoc | null> {
-  const snap = await getDoc(doc(db, 'profiles', uid));
-  if (!snap.exists()) return null;
-  const pd = snap.data();
+function mapProfileDoc(id: string, pd: Record<string, unknown>): PublicProfileDoc {
   return {
-    uid: String(pd.uid || snap.id),
+    uid: String(pd.uid || id),
     name: String(pd.name || 'Escritor en NANTO'),
     handle: String(pd.handle || ''),
     bio: String(pd.bio || ''),
@@ -372,6 +354,164 @@ export async function getPublicProfile(
     totalWords: Number(pd.totalWords || 0),
     lastActiveAtMs: tsMs(pd.lastActiveAt || pd.updatedAt),
   };
+}
+
+/* ==================== PERFILES PÚBLICOS Y SEGUIDORES ==================== */
+
+export async function savePublicProfile(
+  profile: Partial<PublicProfileDoc> & { uid: string }
+): Promise<PublicProfileDoc> {
+  const existingMap = getCachedProfilesMap();
+  const prev = existingMap[profile.uid];
+  const merged: PublicProfileDoc = {
+    uid: profile.uid,
+    name: clamp(profile.name ?? prev?.name ?? 'Escritor en NANTO', 60) || 'Escritor en NANTO',
+    handle: clamp((profile.handle ?? prev?.handle ?? '').replace(/^@+/, ''), 32),
+    bio: clamp(profile.bio ?? prev?.bio ?? '', 500),
+    avatar:
+      profile.avatar !== undefined
+        ? profile.avatar && profile.avatar.length <= 115000
+          ? profile.avatar
+          : undefined
+        : prev?.avatar,
+    banner:
+      profile.banner !== undefined
+        ? profile.banner && profile.banner.length <= 190000
+          ? profile.banner
+          : undefined
+        : prev?.banner,
+    bannerPreset: profile.bannerPreset ?? prev?.bannerPreset,
+    avatarFrame: profile.avatarFrame ?? prev?.avatarFrame,
+    profileOrnament: profile.profileOrnament ?? prev?.profileOrnament,
+    accentColor: profile.accentColor ?? prev?.accentColor,
+    profileTitle:
+      profile.profileTitle !== undefined
+        ? clamp(profile.profileTitle, 80)
+        : prev?.profileTitle,
+    socialLinks:
+      profile.socialLinks !== undefined
+        ? sanitizeSocialLinks(profile.socialLinks)
+        : prev?.socialLinks,
+    accountStatus: profile.accountStatus ?? prev?.accountStatus ?? 'active',
+    worksCount: Number(profile.worksCount ?? prev?.worksCount ?? 0),
+    totalWords: Number(profile.totalWords ?? prev?.totalWords ?? 0),
+    lastActiveAtMs: Date.now(),
+  };
+
+  // Actualiza caché local al instante antes de esperar red
+  existingMap[profile.uid] = merged;
+  writeStorageJson(PROFILES_CACHE_KEY, existingMap);
+
+  await setDoc(
+    doc(db, 'profiles', profile.uid),
+    cleanObj({
+      uid: merged.uid,
+      name: merged.name,
+      handle: merged.handle,
+      bio: merged.bio,
+      avatar: merged.avatar,
+      banner: merged.banner,
+      bannerPreset: merged.bannerPreset,
+      avatarFrame: merged.avatarFrame,
+      profileOrnament: merged.profileOrnament,
+      accentColor: merged.accentColor,
+      profileTitle: merged.profileTitle,
+      socialLinks: merged.socialLinks,
+      accountStatus: merged.accountStatus,
+      worksCount: merged.worksCount,
+      totalWords: merged.totalWords,
+      lastActiveAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }),
+    { merge: true }
+  );
+
+  return merged;
+}
+
+export function subscribePublicProfiles(
+  onUpdate: (profiles: PublicProfileDoc[], byId: Record<string, PublicProfileDoc>) => void,
+  max = 80
+): () => void {
+  const initialMap = getCachedProfilesMap();
+  const initialList = Object.values(initialMap).sort(
+    (a, b) => b.lastActiveAtMs - a.lastActiveAtMs
+  );
+  if (initialList.length > 0) {
+    onUpdate(initialList, initialMap);
+  }
+
+  return onSnapshot(
+    query(collection(db, 'profiles'), limit(max)),
+    (snap) => {
+      const nextMap: Record<string, PublicProfileDoc> = { ...getCachedProfilesMap() };
+      snap.docs.forEach((d) => {
+        nextMap[d.id] = mapProfileDoc(d.id, d.data());
+      });
+      writeStorageJson(PROFILES_CACHE_KEY, nextMap);
+      const list = Object.values(nextMap).sort(
+        (a, b) => b.lastActiveAtMs - a.lastActiveAtMs
+      );
+      onUpdate(list, nextMap);
+    },
+    () => {
+      // mantener caché si hay fallo temporal de red
+    }
+  );
+}
+
+export function subscribePublicProfile(
+  uid: string,
+  onUpdate: (profile: PublicProfileDoc | null) => void
+): () => void {
+  const cached = getCachedProfilesMap()[uid];
+  if (cached) {
+    onUpdate(cached);
+  }
+
+  return onSnapshot(
+    doc(db, 'profiles', uid),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(cached || null);
+        return;
+      }
+      const mapped = mapProfileDoc(snap.id, snap.data());
+      const map = getCachedProfilesMap();
+      map[uid] = mapped;
+      writeStorageJson(PROFILES_CACHE_KEY, map);
+      onUpdate(mapped);
+    },
+    () => {
+      // mantener estado actual si falla red
+    }
+  );
+}
+
+export async function listPublicProfiles(max = 40): Promise<PublicProfileDoc[]> {
+  const snap = await getDocs(query(collection(db, 'profiles'), limit(max)));
+  const map = getCachedProfilesMap();
+  const list = snap.docs
+    .map((d) => {
+      const mapped = mapProfileDoc(d.id, d.data());
+      map[d.id] = mapped;
+      return mapped;
+    })
+    .sort((a, b) => b.lastActiveAtMs - a.lastActiveAtMs);
+  writeStorageJson(PROFILES_CACHE_KEY, map);
+  return list;
+}
+
+export async function getPublicProfile(
+  uid: string
+): Promise<PublicProfileDoc | null> {
+  const snap = await getDoc(doc(db, 'profiles', uid));
+  if (!snap.exists()) return getCachedProfilesMap()[uid] || null;
+  const mapped = mapProfileDoc(snap.id, snap.data());
+  const map = getCachedProfilesMap();
+  map[uid] = mapped;
+  writeStorageJson(PROFILES_CACHE_KEY, map);
+  return mapped;
 }
 
 export async function getFollowStats(
@@ -429,14 +569,86 @@ export async function toggleFollowUser(
   });
   return true;
 }
-
 /* ==================== PUBLICACIONES (COMUNIDAD) ==================== */
+
+function hydratePubWithProfiles(
+  pub: PublicationDoc,
+  profilesById: Record<string, PublicProfileDoc>
+): PublicationDoc {
+  const prof = profilesById[pub.authorId];
+  if (!prof) return pub;
+  return {
+    ...pub,
+    authorName: prof.name || pub.authorName,
+    authorHandle: prof.handle || pub.authorHandle,
+    authorAvatar: prof.avatar ?? pub.authorAvatar,
+  };
+}
+
+export function subscribePublications(
+  onUpdate: (pubs: PublicationDoc[]) => void,
+  max = 80
+): () => void {
+  const cachedPubs = getCachedPublications();
+  const cachedProfiles = getCachedProfilesMap();
+  if (cachedPubs.length > 0) {
+    onUpdate(
+      cachedPubs.map((p) => hydratePubWithProfiles(p, cachedProfiles))
+    );
+  }
+
+  let latestRawPubs: PublicationDoc[] = cachedPubs;
+  let latestProfiles: Record<string, PublicProfileDoc> = cachedProfiles;
+
+  const emit = () => {
+    const hydrated = latestRawPubs
+      .map((p) => hydratePubWithProfiles(p, latestProfiles))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+    onUpdate(hydrated);
+  };
+
+  const unsubProfiles = onSnapshot(
+    query(collection(db, 'profiles'), limit(120)),
+    (snap) => {
+      const nextMap: Record<string, PublicProfileDoc> = { ...latestProfiles };
+      snap.docs.forEach((d) => {
+        nextMap[d.id] = mapProfileDoc(d.id, d.data());
+      });
+      latestProfiles = nextMap;
+      writeStorageJson(PROFILES_CACHE_KEY, nextMap);
+      emit();
+    },
+    () => {}
+  );
+
+  const unsubPubs = onSnapshot(
+    query(collection(db, 'publications'), limit(max)),
+    (snap) => {
+      latestRawPubs = snap.docs
+        .map((d) => mapPublicationDoc(d.id, d.data()))
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      writeStorageJson(PUBS_CACHE_KEY, latestRawPubs);
+      emit();
+    },
+    () => {}
+  );
+
+  return () => {
+    unsubProfiles();
+    unsubPubs();
+  };
+}
 
 export async function listPublications(max = 50): Promise<PublicationDoc[]> {
   const snap = await getDocs(query(collection(db, 'publications'), limit(max)));
-  return snap.docs
-    .map((d) => mapPublicationDoc(d.id, d.data()))
+  const profilesById = getCachedProfilesMap();
+  const list = snap.docs
+    .map((d) =>
+      hydratePubWithProfiles(mapPublicationDoc(d.id, d.data()), profilesById)
+    )
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  writeStorageJson(PUBS_CACHE_KEY, list);
+  return list;
 }
 
 export async function listPublicationsByAuthor(
@@ -450,8 +662,11 @@ export async function listPublicationsByAuthor(
       limit(max)
     )
   );
+  const profilesById = getCachedProfilesMap();
   return snap.docs
-    .map((d) => mapPublicationDoc(d.id, d.data()))
+    .map((d) =>
+      hydratePubWithProfiles(mapPublicationDoc(d.id, d.data()), profilesById)
+    )
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
 }
 
@@ -511,7 +726,6 @@ export async function publishChapterToCommunity(params: {
   const pubId = makeDocId('pub');
   const rawBlocks = chap.b?.length ? chap.b : [{ t: chap.x || '' }];
 
-  // Respetar límite de 1 MB en Firestore: limitar total de bytes de imágenes a ~580 KB
   let imgBudget = 580000;
   const safeBlocks = rawBlocks.slice(0, 120).map((b) => {
     let safeImg: string | undefined;
@@ -633,6 +847,8 @@ export async function publishTimelineToCommunity(params: {
 
 export async function deletePublication(pubId: string): Promise<void> {
   await deleteDoc(doc(db, 'publications', pubId));
+  const cached = getCachedPublications().filter((p) => p.id !== pubId);
+  writeStorageJson(PUBS_CACHE_KEY, cached);
 }
 
 export async function getPublicationLikes(
@@ -782,7 +998,6 @@ export async function toggleSavePublication(
   );
   return true;
 }
-
 /* ==================== RETO DIARIO Y VOTACIÓN ==================== */
 
 export async function listChallengeEntries(
@@ -1065,9 +1280,7 @@ export function subscribeRoomMembers(
         .sort((a, b) => a.joinedAtMs - b.joinedAtMs);
       cb(list);
     },
-    () => {
-      // Silenciar errores transitorios de red offline
-    }
+    () => {}
   );
 }
 
@@ -1101,9 +1314,7 @@ export function subscribeRoomMessages(
         .sort((a, b) => a.createdAtMs - b.createdAtMs);
       cb(list);
     },
-    () => {
-      // Silenciar errores transitorios
-    }
+    () => {}
   );
 }
 
@@ -1341,9 +1552,7 @@ export function subscribeMyDirectChats(
         .sort((a, b) => b.lastMessageAtMs - a.lastMessageAtMs);
       onChange(list);
     },
-    () => {
-      // mantener estado seguro si falla red
-    }
+    () => {}
   );
 }
 
@@ -1373,9 +1582,7 @@ export function subscribeDirectMessages(
         .sort((a, b) => a.createdAtMs - b.createdAtMs);
       onChange(list);
     },
-    () => {
-      // mantener estado seguro si falla red
-    }
+    () => {}
   );
 }
 
@@ -1429,4 +1636,3 @@ export async function deleteDirectMessage(
 ): Promise<void> {
   await deleteDoc(doc(db, `directChats/${chatId}/messages`, msgId));
 }
-

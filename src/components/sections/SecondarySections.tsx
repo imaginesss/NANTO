@@ -30,7 +30,6 @@ import {
 } from '../../lib/cloudSync';
 import { FIREBASE_UPGRADE_URL } from '../../lib/firebase';
 import { PaletteId, ThemeModePreference } from '../../App';
-import { PWAInstallButton } from '../PWAControls';
 import { ReviewReadOnlyView } from './EditorSubViews';
 
 export interface CloudUIProps {
@@ -860,20 +859,6 @@ export const SettingsSection: React.FC<{
             )}
           </div>
         )}
-      </section>
-
-      {/* Modo sin conexión e instalación PWA */}
-      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
-        <div className="min-w-0 flex-1">
-          <h2 className="font-title text-base font-semibold">
-            Aplicación instalable y modo sin conexión (PWA)
-          </h2>
-          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-            Instala NANTO en tu escritorio o móvil para escribir sin internet.
-            Los cambios se sincronizan al recuperar la conexión.
-          </p>
-        </div>
-        <PWAInstallButton alwaysShow />
       </section>
 
       {/* Meta diaria */}

@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Heart,
   MessageCircle,
+  Pencil,
   Send,
   SlidersHorizontal,
   Trash2,
@@ -98,6 +99,7 @@ export interface StoryReaderModalProps {
   sendingComment: boolean;
   onCommentDraftChange: (value: string) => void;
   onAddComment: (e: React.FormEvent) => void;
+  onEditComment?: (commentId: string, newText: string) => Promise<void> | void;
   onDeleteComment: (commentId: string) => void;
   onToggleLike: () => void;
   onToggleSave: () => void;
@@ -119,6 +121,7 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
   sendingComment,
   onCommentDraftChange,
   onAddComment,
+  onEditComment,
   onDeleteComment,
   onToggleLike,
   onToggleSave,
@@ -130,6 +133,9 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
   const [showReaderControls, setShowReaderControls] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [readProgress, setReadProgress] = useState(0);
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentDraft, setEditingCommentDraft] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -145,6 +151,8 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
       scrollContainerRef.current.scrollTop = 0;
     }
     setReadProgress(0);
+    setEditingCommentId(null);
+    setEditingCommentDraft('');
   }, [publication.id]);
 
   const orderedChapters = useMemo(() => {
@@ -176,6 +184,31 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
       return;
     }
     setReadProgress(Math.min(100, Math.max(0, (el.scrollTop / maxScroll) * 100)));
+  };
+
+  const handleStartEdit = (comment: PublicationComment) => {
+    setEditingCommentId(comment.id);
+    setEditingCommentDraft(comment.text);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingCommentId(null);
+    setEditingCommentDraft('');
+  };
+
+  const handleConfirmEdit = async (commentId: string) => {
+    const trimmed = editingCommentDraft.trim();
+    if (!trimmed || !onEditComment || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      await onEditComment(commentId, trimmed);
+      setEditingCommentId(null);
+      setEditingCommentDraft('');
+    } catch {
+      // el error se maneja en el componente padre
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   return (
@@ -471,41 +504,98 @@ export const StoryReaderModal: React.FC<StoryReaderModalProps> = ({
                 ) : (
                   <div className="flex flex-col gap-2">
                     {comments.map((c) => {
+                      const isCommentOwner = c.authorId === currentUser.uid;
                       const canDel =
-                        c.authorId === currentUser.uid ||
-                        publication.authorId === currentUser.uid;
+                        isCommentOwner || publication.authorId === currentUser.uid;
+                      const isEditing = editingCommentId === c.id;
+
                       return (
                         <div
                           key={c.id}
-                          className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-3 flex items-start justify-between gap-2"
+                          className="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-3 flex flex-col gap-2"
                         >
-                          <div className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const uid = c.authorId;
-                                onClose();
-                                onOpenAuthorProfile(uid);
-                              }}
-                              className="text-xs font-semibold hover:underline"
-                            >
-                              {c.authorName}
-                            </button>
-                            <span className="text-[10px] opacity-60 ml-2">
-                              {formatDateShort(c.createdAtMs)}
-                            </span>
-                            <div className="text-xs mt-1 leading-relaxed break-words">
-                              {renderFormattedInline(c.text)}
+                          {isEditing ? (
+                            <div className="flex flex-col gap-2">
+                              <textarea
+                                rows={2}
+                                maxLength={1000}
+                                value={editingCommentDraft}
+                                onChange={(e) =>
+                                  setEditingCommentDraft(e.target.value)
+                                }
+                                className="w-full rounded-xl border border-accent-gold bg-light-background dark:bg-dark-background px-3 py-2 text-xs outline-none resize-none"
+                              />
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={handleCancelEdit}
+                                  disabled={savingEdit}
+                                  className="px-3 py-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs"
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleConfirmEdit(c.id)}
+                                  disabled={
+                                    savingEdit || !editingCommentDraft.trim()
+                                  }
+                                  className="px-3 py-1 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold disabled:opacity-40"
+                                >
+                                  {savingEdit ? 'Guardando…' : 'Guardar'}
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                          {canDel && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteComment(c.id)}
-                              className="p-1 text-red-500 hover:bg-red-500/15 rounded"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
+                          ) : (
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const uid = c.authorId;
+                                    onClose();
+                                    onOpenAuthorProfile(uid);
+                                  }}
+                                  className="text-xs font-semibold hover:underline"
+                                >
+                                  {c.authorName}
+                                </button>
+                                <span className="text-[10px] opacity-60 ml-2">
+                                  {formatDateShort(c.createdAtMs)}
+                                </span>
+                                {c.updatedAtMs ? (
+                                  <span className="text-[10px] italic opacity-60 ml-1.5">
+                                    (editado)
+                                  </span>
+                                ) : null}
+                                <div className="text-xs mt-1 leading-relaxed break-words">
+                                  {renderFormattedInline(c.text)}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                {isCommentOwner && onEditComment && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEdit(c)}
+                                    className="p-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-accent-gold rounded"
+                                    title="Editar comentario"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                  </button>
+                                )}
+                                {canDel && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteComment(c.id)}
+                                    className="p-1 text-red-500 hover:bg-red-500/15 rounded"
+                                    title="Borrar comentario"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                           )}
                         </div>
                       );

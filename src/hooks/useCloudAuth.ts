@@ -45,9 +45,12 @@ function hasMeaningfulContent(data: NantoData): boolean {
 function formatFirebaseError(err: unknown, fallback: string): string {
   console.error('[NANTO Cloud Error]', err);
   if (typeof err === 'object' && err !== null) {
-    const code = 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
+    const code =
+      'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
     const message =
-      'message' in err ? String((err as { message?: unknown }).message ?? '') : '';
+      'message' in err
+        ? String((err as { message?: unknown }).message ?? '')
+        : '';
     if (code || message) {
       return `${fallback} [${code || 'error'}: ${message}]`;
     }
@@ -200,58 +203,32 @@ export function useCloudAuth(params: {
           loaded.hasCloudData && hasMeaningfulContent(loaded.data);
 
         if (!loaded.hasCloudData) {
-          if (localHasData) {
-            setPendingMigration({
-              localWorks: dataRef.current.p.length,
-              cloudWorks: 0,
-              cloudData: loaded.data,
+          const current = dataRef.current;
+          if (!localHasData && !current.profile?.name && nextUser.displayName) {
+            skipNextAutoSyncRef.current = true;
+            replaceRef.current({
+              ...current,
+              profile: {
+                name: nextUser.displayName.slice(0, 60),
+                handle: current.profile?.handle || '',
+                bio: current.profile?.bio || '',
+                avatar:
+                  current.profile?.avatar || nextUser.photoURL || undefined,
+              },
             });
-            setAutoSyncEnabled(false);
-            setSyncState('local');
-          } else {
-            const current = dataRef.current;
-            if (!current.profile?.name && nextUser.displayName) {
-              skipNextAutoSyncRef.current = true;
-              replaceRef.current({
-                ...current,
-                profile: {
-                  name: nextUser.displayName.slice(0, 60),
-                  handle: current.profile?.handle || '',
-                  bio: current.profile?.bio || '',
-                  avatar: current.profile?.avatar || nextUser.photoURL || undefined,
-                },
-              });
-            }
-            setAutoSyncEnabled(true);
-            await runSyncNow(nextUser, true);
           }
+          setAutoSyncEnabled(true);
+          await runSyncNow(nextUser, true);
         } else if (cloudHasData && !localHasData) {
           skipNextAutoSyncRef.current = true;
           replaceRef.current(loaded.data);
           setAutoSyncEnabled(true);
           setSyncState('synced');
           setLastSyncedAt(new Date());
-        } else if (cloudHasData && localHasData) {
-          setPendingMigration({
-            localWorks: dataRef.current.p.length,
-            cloudWorks: loaded.data.p.length,
-            cloudData: loaded.data,
-          });
-          setAutoSyncEnabled(false);
-          setSyncState('synced');
         } else {
-          if (localHasData) {
-            setPendingMigration({
-              localWorks: dataRef.current.p.length,
-              cloudWorks: 0,
-              cloudData: loaded.data,
-            });
-            setAutoSyncEnabled(false);
-            setSyncState('local');
-          } else {
-            setAutoSyncEnabled(true);
-            setSyncState('synced');
-          }
+          // Sincronización directa sin detenerse en el cartel de decisión
+          setAutoSyncEnabled(true);
+          await runSyncNow(nextUser, true);
         }
       } catch (err) {
         if (isQuotaExceededError(err)) {

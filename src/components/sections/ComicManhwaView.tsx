@@ -115,7 +115,6 @@ export const ComicReadStrip: React.FC<{
           }
 
           if (block.img) {
-            // En modo solo texto mostramos únicamente cartela/globos/SFX sin las imágenes
             if (!block.caption && !hasBubbles && !block.sfx) return null;
             return (
               <div key={idx} className={`${margin} flex flex-col gap-2.5`}>
@@ -204,7 +203,6 @@ export const ComicReadStrip: React.FC<{
     );
   }
 
-  // Modo manhwa_imagen (tira vertical webtoon con globos posicionados)
   return (
     <div className="max-w-xl mx-auto w-full flex flex-col">
       {blocks.map((block, idx) => {
@@ -554,9 +552,7 @@ export const ComicManhwaView: React.FC<ComicManhwaViewProps> = ({
 
         <button
           type="button"
-          onClick={() =>
-            addBlock({ t: '', panelGap: 'normal' })
-          }
+          onClick={() => addBlock({ t: '', panelGap: 'normal' })}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
             mode === 'manhwa_texto'
               ? 'bg-accent-gold text-light-on-primary-container hover:brightness-95'
@@ -584,9 +580,7 @@ export const ComicManhwaView: React.FC<ComicManhwaViewProps> = ({
 
         <button
           type="button"
-          onClick={() =>
-            addBlock({ sfx: '¡CRASH!', panelGap: 'normal' })
-          }
+          onClick={() => addBlock({ sfx: '¡CRASH!', panelGap: 'normal' })}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
         >
           <Zap className="w-3.5 h-3.5" />
@@ -595,9 +589,7 @@ export const ComicManhwaView: React.FC<ComicManhwaViewProps> = ({
 
         <button
           type="button"
-          onClick={() =>
-            addBlock({ t: '◇', panelGap: 'dramatic' })
-          }
+          onClick={() => addBlock({ t: '◇', panelGap: 'dramatic' })}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
         >
           <Sparkles className="w-3.5 h-3.5" />

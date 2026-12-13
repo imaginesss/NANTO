@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  PenLine,
   Send,
   ThumbsUp,
   Trash2,
@@ -45,6 +46,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   const [votes, setVotes] = useState<ChallengeVote[]>([]);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState<'ranking' | 'recent'>('ranking');
+  const [composerOpen, setComposerOpen] = useState(false);
 
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
@@ -123,6 +125,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
       setEntries((prev) => [created, ...prev]);
       setTitle('');
       setText('');
+      setComposerOpen(false);
       showToast('Tu microhistoria ya participa en el reto.');
     } catch (err) {
       setError(
@@ -172,36 +175,35 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
   const draftWords = countWords(text);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4 pt-2">
       {toast && (
-        <div className="fixed bottom-24 lg:bottom-6 right-4 z-50 px-4 py-2.5 rounded-xl bg-light-on-surface dark:bg-dark-on-surface text-light-background dark:text-dark-background text-xs font-medium shadow-lg">
+        <div className="fixed bottom-24 lg:bottom-6 right-4 z-50 px-4 py-2.5 rounded-full bg-light-on-surface dark:bg-dark-on-surface text-light-background dark:text-dark-background text-xs font-medium shadow-lg">
           {toast}
         </div>
       )}
 
-      {/* Tarjeta de consigna diaria */}
-      <section className="rounded-2xl border border-accent-gold/50 bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 flex flex-col gap-3">
+      {/* Consigna del día */}
+      <div className="rounded-2xl border border-accent-gold/35 bg-accent-gold/5 p-4 flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs text-light-primary dark:text-accent-gold font-medium">
-            <Trophy className="w-4 h-4" />
-            <span>
-              Reto diario · {dateKey} {isToday ? '(Hoy)' : ''}
-            </span>
-          </div>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-accent-gold font-semibold">
+            <Trophy className="w-3.5 h-3.5" />
+            {dateKey} {isToday ? '· Hoy' : ''}
+          </span>
+
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setDateKey((k) => shiftDateKey(k, -1))}
               title="Día anterior"
-              className="p-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface hover:border-accent-gold transition-colors"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             {!isToday && (
               <button
                 type="button"
                 onClick={() => setDateKey(todayKey)}
-                className="px-2.5 py-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs"
+                className="h-7 px-2.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-[11px] font-medium"
               >
                 Hoy
               </button>
@@ -211,97 +213,119 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
               disabled={isToday}
               onClick={() => setDateKey((k) => shiftDateKey(k, 1))}
               title="Día siguiente"
-              className="p-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant disabled:opacity-30 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface disabled:opacity-30 hover:border-accent-gold transition-colors"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        <h2 className="font-headline text-2xl sm:text-3xl font-medium">
-          {dailyPrompt.title}
-        </h2>
-        <p className="text-sm sm:text-base font-headline text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-2xl leading-relaxed">
-          {dailyPrompt.prompt}
-        </p>
-        <p className="text-xs font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Sugerido: {dailyPrompt.limitWords} · {entries.length}{' '}
-          {entries.length === 1 ? 'participación' : 'participaciones'} ·{' '}
-          {votes.length} {votes.length === 1 ? 'voto' : 'votos'} (1 voto real por
-          escritor)
-        </p>
-      </section>
-
-      {/* Formulario de envío */}
-      <form
-        onSubmit={(e) => void handleSubmit(e)}
-        className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-3"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Enviar tu microhistoria</h3>
-          <span className="text-xs font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {draftWords} palabras
-          </span>
+        <div>
+          <h3 className="font-headline text-xl font-semibold leading-snug">
+            {dailyPrompt.title}
+          </h3>
+          <p className="text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed mt-1">
+            {dailyPrompt.prompt}
+          </p>
         </div>
 
-        <input
-          type="text"
-          required
-          maxLength={100}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Título de tu microhistoria"
-          className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3 py-2 text-sm outline-none focus:border-accent-gold"
-        />
+        <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {dailyPrompt.limitWords} · {entries.length}{' '}
+            {entries.length === 1 ? 'texto' : 'textos'} · {votes.length}{' '}
+            {votes.length === 1 ? 'voto' : 'votos'}
+          </span>
 
-        <textarea
-          rows={5}
-          required
-          maxLength={8000}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Escribe aquí tu historia inspirada en la consigna del día…"
-          className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background p-3 font-headline text-base leading-relaxed outline-none focus:border-accent-gold"
-        />
-
-        {error && (
-          <p className="text-xs text-red-600 dark:text-red-400">{error}</p>
-        )}
-
-        <div className="flex justify-end">
           <button
-            type="submit"
-            disabled={submitting || !title.trim() || text.trim().length < 10}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium disabled:opacity-40"
+            type="button"
+            onClick={() => setComposerOpen((o) => !o)}
+            className="h-8 px-3.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold inline-flex items-center gap-1.5 hover:brightness-105 transition-all"
           >
-            <Send className="w-3.5 h-3.5" />
-            {submitting ? 'Enviando…' : 'Participar en el reto'}
+            <PenLine className="w-3.5 h-3.5" />
+            {composerOpen ? 'Cerrar editor' : 'Escribir microhistoria'}
           </button>
         </div>
-      </form>
+      </div>
 
-      {/* Ranking y participaciones */}
-      <div className="flex flex-col gap-3">
+      {/* Formulario desplegable para participar */}
+      {composerOpen && (
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface p-4 flex flex-col gap-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold">Nueva microhistoria</span>
+            <span className="text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {draftWords} palabras
+            </span>
+          </div>
+
+          <input
+            type="text"
+            required
+            maxLength={100}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Título de tu microhistoria"
+            className="h-10 rounded-2xl border border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3.5 text-xs outline-none focus:border-accent-gold"
+          />
+
+          <textarea
+            rows={4}
+            required
+            maxLength={8000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Escribe tu historia basada en la consigna…"
+            className="rounded-2xl border border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 font-headline text-sm leading-relaxed outline-none focus:border-accent-gold"
+          />
+
+          {error && (
+            <p className="text-xs text-red-600 dark:text-red-400">{error}</p>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setComposerOpen(false)}
+              className="h-8 px-3.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || !title.trim() || text.trim().length < 10}
+              className="h-8 px-4 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {submitting ? 'Enviando…' : 'Publicar entrada'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Clasificación / participaciones */}
+      <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-headline text-2xl font-medium">
-            Clasificación y textos
-          </h3>
-          <div className="inline-flex gap-1 p-0.5 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-xs">
+          <span className="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Participaciones del día
+          </span>
+          <div className="inline-flex gap-0.5 p-0.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-[11px]">
             <button
               type="button"
               onClick={() => setSortBy('ranking')}
-              className={`px-2.5 py-1 rounded-lg font-medium ${
+              className={`px-2.5 py-0.5 rounded-full font-medium transition-colors ${
                 sortBy === 'ranking'
                   ? 'bg-accent-gold text-light-on-primary-container'
                   : ''
               }`}
             >
-              Ranking
+              Top
             </button>
             <button
               type="button"
               onClick={() => setSortBy('recent')}
-              className={`px-2.5 py-1 rounded-lg font-medium ${
+              className={`px-2.5 py-0.5 rounded-full font-medium transition-colors ${
                 sortBy === 'recent'
                   ? 'bg-accent-gold text-light-on-primary-container'
                   : ''
@@ -313,45 +337,43 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
         </div>
 
         {loading ? (
-          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant py-8 text-center">
-            Cargando participaciones…
+          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant py-5 text-center">
+            Cargando textos del reto…
           </p>
         ) : sortedEntries.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-8 text-center text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Nadie ha participado todavía en el reto de este día. ¡Envía la
-            primera microhistoria!
+          <div className="rounded-2xl border border-dashed border-light-outline-variant/70 dark:border-dark-outline-variant/70 p-5 text-center text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Aún no hay textos en este reto. Sé el primero en participar.
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5 max-h-96 overflow-y-auto pr-0.5">
             {sortedEntries.map((entry, idx) => {
               const count = voteCounts[entry.id] || 0;
               const isMyVote = myVoteEntryId === entry.id;
               const isMine = entry.authorId === currentUser.uid;
+              const isLeader = sortBy === 'ranking' && idx === 0 && count > 0;
+
               return (
                 <article
                   key={entry.id}
-                  className={`rounded-2xl border p-5 flex flex-col gap-3 ${
-                    sortBy === 'ranking' && idx === 0 && count > 0
-                      ? 'border-accent-gold bg-accent-gold/5'
-                      : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low'
+                  className={`rounded-2xl border p-4 flex flex-col gap-2 transition-colors ${
+                    isLeader
+                      ? 'border-accent-gold/70 bg-accent-gold/10'
+                      : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       {sortBy === 'ranking' && (
-                        <span className="font-mono tabular-nums text-xs font-semibold text-light-primary dark:text-accent-gold inline-flex items-center gap-1">
-                          {idx === 0 && count > 0 && (
-                            <Award className="w-4 h-4 text-accent-gold" />
-                          )}
-                          #{idx + 1}
+                        <span className="font-mono tabular-nums text-xs font-bold text-accent-gold inline-flex items-center gap-0.5 shrink-0">
+                          {isLeader && <Award className="w-3.5 h-3.5" />}#{idx + 1}
                         </span>
                       )}
-                      <h4 className="font-headline text-xl font-semibold truncate">
+                      <h4 className="font-headline text-base font-semibold truncate">
                         {entry.title}
                       </h4>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         disabled={isMine}
@@ -363,16 +385,16 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                               ? 'Retirar mi voto'
                               : 'Votar por esta historia'
                         }
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors disabled:opacity-45 ${
+                        className={`h-7 px-2.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-45 ${
                           isMyVote
                             ? 'border-accent-gold bg-accent-gold text-light-on-primary-container'
-                            : 'border-light-outline-variant dark:border-dark-outline-variant hover:border-accent-gold'
+                            : 'border-light-outline-variant/70 dark:border-dark-outline-variant/70 hover:border-accent-gold'
                         }`}
                       >
                         {isMyVote ? (
-                          <Check className="w-3.5 h-3.5" />
+                          <Check className="w-3 h-3" />
                         ) : (
-                          <ThumbsUp className="w-3.5 h-3.5" />
+                          <ThumbsUp className="w-3 h-3" />
                         )}
                         <span className="font-mono tabular-nums">{count}</span>
                       </button>
@@ -382,7 +404,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                           type="button"
                           onClick={() => void handleDeleteEntry(entry.id)}
                           title="Eliminar mi participación"
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/15"
+                          className="w-7 h-7 rounded-full inline-flex items-center justify-center text-red-500 hover:bg-red-500/15"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -390,11 +412,11 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                     </div>
                   </div>
 
-                  <p className="font-headline text-base leading-relaxed whitespace-pre-wrap">
+                  <p className="font-headline text-sm leading-relaxed whitespace-pre-wrap text-light-on-surface/95 dark:text-dark-on-surface/95">
                     {entry.text}
                   </p>
 
-                  <div className="flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <div className="flex items-center gap-1.5 text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant pt-0.5">
                     <button
                       type="button"
                       onClick={() => onOpenAuthorProfile(entry.authorId)}
@@ -405,7 +427,7 @@ export const DailyChallengeView: React.FC<DailyChallengeViewProps> = ({
                     {entry.authorHandle && <span>@{entry.authorHandle}</span>}
                     <span>·</span>
                     <span className="font-mono tabular-nums">
-                      {entry.wordCount} palabras
+                      {entry.wordCount} pal.
                     </span>
                   </div>
                 </article>

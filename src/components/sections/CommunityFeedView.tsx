@@ -8,6 +8,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Send,
   Trash2,
   X,
 } from 'lucide-react';
@@ -33,7 +34,7 @@ import { StorySheetView } from './StorySheetView';
 import { StoryReaderModal } from './StoryReaderModal';
 
 const FORMAT_LABELS: Record<PublicationFormat, string> = {
-  novela: 'Novela / Texto',
+  novela: 'Novela',
   manhwa_texto: 'Manhwa texto',
   manhwa_imagen: 'Manhwa visual',
   cronologia: 'Cronología',
@@ -119,6 +120,12 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
   const [commentDraft, setCommentDraft] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
 
+  // Comentarios rápidos inline en tarjeta
+  const [expandedCommentsPubId, setExpandedCommentsPubId] = useState<
+    string | null
+  >(null);
+  const [inlineCommentDraft, setInlineCommentDraft] = useState('');
+
   // Modal publicar
   const [publishOpen, setPublishOpen] = useState(false);
   const [pubKind, setPubKind] = useState<'chapter' | 'timeline'>('chapter');
@@ -187,18 +194,18 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
   }, [initialOpenPubId, publications, onClearInitialOpenPub]);
 
   useEffect(() => {
-    if (!readingPub) {
+    const activePubId = readingPub?.id || expandedCommentsPubId;
+    if (!activePubId) {
       setComments([]);
       return;
     }
     setLoadingComments(true);
-    void listComments(readingPub.id)
+    void listComments(activePubId)
       .then((list) => setComments(list))
       .catch(() => setComments([]))
       .finally(() => setLoadingComments(false));
-  }, [readingPub]);
+  }, [readingPub, expandedCommentsPubId]);
 
-  // Agrupa episodios/capítulos de la misma obra por autor + título
   const groupedWorks = useMemo<GroupedWork[]>(() => {
     const map = new Map<string, PublicationDoc[]>();
 
@@ -395,6 +402,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
       setPublications((prev) => prev.filter((p) => p.id !== pubId));
       if (sheetPub?.id === pubId) setSheetPub(null);
       if (readingPub?.id === pubId) setReadingPub(null);
+      if (expandedCommentsPubId === pubId) setExpandedCommentsPubId(null);
       showToast('Publicación eliminada.');
     } catch {
       showToast('No se pudo eliminar la publicación.');
@@ -416,10 +424,27 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
     }
   };
 
-  const handleDeleteComment = async (commentId: string) => {
-    if (!readingPub) return;
+  const handleAddInlineComment = async (
+    e: React.FormEvent,
+    pubId: string
+  ) => {
+    e.preventDefault();
+    if (!inlineCommentDraft.trim()) return;
+    setSendingComment(true);
     try {
-      await deleteComment(readingPub.id, commentId);
+      const c = await addComment(pubId, currentUser, inlineCommentDraft);
+      setComments((prev) => [...prev, c]);
+      setInlineCommentDraft('');
+    } catch {
+      showToast('No se pudo enviar el comentario.');
+    } finally {
+      setSendingComment(false);
+    }
+  };
+
+  const handleDeleteComment = async (pubId: string, commentId: string) => {
+    try {
+      await deleteComment(pubId, commentId);
       setComments((prev) => prev.filter((c) => c.id !== commentId));
     } catch {
       showToast('No se pudo eliminar el comentario.');
@@ -449,265 +474,376 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
 
   const selectedProject =
     projects[Math.min(selProjIdx, Math.max(0, projects.length - 1))];
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="w-full max-w-lg mx-auto flex flex-col gap-5">
       {toast && (
-        <div className="fixed bottom-24 lg:bottom-6 right-4 z-50 px-4 py-2.5 rounded-xl bg-light-on-surface dark:bg-dark-on-surface text-light-background dark:text-dark-background text-xs font-medium shadow-lg">
+        <div className="fixed bottom-24 lg:bottom-6 right-4 z-50 px-4 py-2.5 rounded-full bg-light-on-surface dark:bg-dark-on-surface text-light-background dark:text-dark-background text-xs font-medium shadow-lg">
           {toast}
         </div>
       )}
 
-      {/* Barra de filtros y botón publicar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-xs">
-          {(
-            [
-              ['all', 'Todo'],
-              ['novela', 'Novela'],
-              ['manhwa_texto', 'Manhwa texto'],
-              ['manhwa_imagen', 'Manhwa visual'],
-              ['cronologia', 'Cronologías'],
-            ] as const
-          ).map(([id, label]) => (
+      {/* Barra superior estilo Instagram: filtros + buscar + publicar */}
+      <div className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1 p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 overflow-x-auto no-scrollbar text-xs">
+            {(
+              [
+                ['all', 'Todo'],
+                ['novela', 'Novela'],
+                ['manhwa_texto', 'Manhwa texto'],
+                ['manhwa_imagen', 'Visual'],
+                ['cronologia', 'Cronologías'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setFormatFilter(id)}
+                className={`px-3 py-1 rounded-full font-medium whitespace-nowrap transition-colors ${
+                  formatFilter === id
+                    ? 'bg-accent-gold text-light-on-primary-container'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
-              key={id}
               type="button"
-              onClick={() => setFormatFilter(id)}
-              className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-colors ${
-                formatFilter === id
-                  ? 'bg-accent-gold text-light-on-primary-container'
-                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
-              }`}
+              onClick={() => void loadFeed()}
+              title="Actualizar feed"
+              className="w-9 h-9 rounded-full inline-flex items-center justify-center border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low hover:border-accent-gold transition-colors"
             >
-              {label}
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
+              />
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={openPublishModal}
+              className="h-9 px-3.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold inline-flex items-center gap-1 hover:brightness-105 transition-all whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Publicar
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant dark:text-dark-on-surface-variant" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar obras o autores…"
-              className="w-44 sm:w-56 pl-8 pr-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs outline-none focus:border-accent-gold"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => void loadFeed()}
-            title="Actualizar feed"
-            className="p-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
-            />
-          </button>
-          <button
-            type="button"
-            onClick={openPublishModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium hover:brightness-95 whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Publicar
-          </button>
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar obras, capítulos o autores…"
+            className="w-full h-9 pl-9 pr-3.5 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs outline-none focus:border-accent-gold transition-colors"
+          />
         </div>
       </div>
 
       {error && (
-        <p className="text-xs text-red-600 dark:text-red-400 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+        <p className="text-xs text-red-600 dark:text-red-400 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-2.5">
           {error}
         </p>
       )}
 
-      {/* Listado de obras agrupadas */}
+      {/* Feed vertical estilo Instagram */}
       {loading ? (
-        <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant py-10 text-center">
-          Cargando publicaciones de la comunidad…
+        <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant py-12 text-center">
+          Cargando publicaciones…
         </p>
       ) : filteredGroups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-10 text-center flex flex-col items-center gap-3">
+        <div className="rounded-3xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50 p-10 text-center flex flex-col items-center gap-3">
           <BookOpen className="w-8 h-8 opacity-40" />
-          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
+          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-sm">
             {publications.length === 0
-              ? 'Todavía no hay publicaciones en la comunidad. Sé el primero en compartir una obra, episodio manhwa o cronología.'
-              : 'No hay publicaciones que coincidan con este filtro.'}
+              ? 'Aún no hay publicaciones aquí. Comparte tu primera obra, episodio o cronología.'
+              : 'No se encontraron publicaciones con este filtro.'}
           </p>
           <button
             type="button"
             onClick={openPublishModal}
-            className="px-4 py-2 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium"
+            className="px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold"
           >
-            Publicar obra o cronología
+            Publicar ahora
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="flex flex-col gap-6">
           {filteredGroups.map(({ key, primary, episodes }) => {
             const like = likesMap[primary.id] || { count: 0, liked: false };
             const isSaved = savedIds.has(primary.id);
             const isOwner = primary.authorId === currentUser.uid;
+            const commentsOpen = expandedCommentsPubId === primary.id;
             const totalWords = episodes.reduce(
               (acc, ep) => acc + (ep.wordCount || 0),
               0
             );
             const excerpt =
               primary.synopsis ||
-              (primary.contentText || '').replace(/\s+/g, ' ').slice(0, 160);
+              (primary.contentText || '').replace(/\s+/g, ' ').slice(0, 180);
 
             return (
               <article
                 key={key}
-                className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden flex flex-col"
+                className="rounded-3xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden flex flex-col shadow-xs"
               >
-                {primary.cover && (
+                {/* 1. Cabecera del post (Avatar + Autor + Formato + Borrar) */}
+                <div className="px-4 py-3 flex items-center justify-between gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setSheetPub(primary)}
-                    className="h-40 w-full overflow-hidden bg-black/20"
+                    onClick={() => onOpenAuthorProfile(primary.authorId)}
+                    className="flex items-center gap-2.5 min-w-0 text-left group"
                   >
-                    <img
-                      src={primary.cover}
-                      alt={primary.title}
-                      className="w-full h-full object-cover hover:scale-[1.02] transition-transform"
-                    />
-                  </button>
-                )}
-
-                <div className="p-4 flex flex-col gap-2.5 flex-1">
-                  {/* Autor */}
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onOpenAuthorProfile(primary.authorId)}
-                      className="flex items-center gap-2 min-w-0 text-left group"
-                    >
-                      {primary.authorAvatar ? (
-                        <img
-                          src={primary.authorAvatar}
-                          alt={primary.authorName}
-                          referrerPolicy="no-referrer"
-                          className="w-7 h-7 rounded-full object-cover shrink-0"
-                        />
-                      ) : (
-                        <span className="w-7 h-7 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold flex items-center justify-center shrink-0">
-                          {(primary.authorName || 'E')[0].toUpperCase()}
-                        </span>
-                      )}
-                      <span className="min-w-0">
-                        <span className="block text-xs font-semibold truncate group-hover:underline">
+                    {primary.authorAvatar ? (
+                      <img
+                        src={primary.authorAvatar}
+                        alt={primary.authorName}
+                        referrerPolicy="no-referrer"
+                        className="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-accent-gold/40"
+                      />
+                    ) : (
+                      <span className="w-9 h-9 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-bold flex items-center justify-center shrink-0">
+                        {(primary.authorName || 'E')[0].toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold truncate group-hover:underline">
                           {primary.authorName}
                         </span>
-                        <span className="block text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                          {primary.authorHandle
-                            ? `@${primary.authorHandle}`
-                            : 'Escritor'}{' '}
+                        <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
                           · {formatDateShort(primary.createdAtMs)}
                         </span>
+                      </div>
+                      <span className="block text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                        {primary.authorHandle
+                          ? `@${primary.authorHandle}`
+                          : FORMAT_LABELS[primary.format]}
                       </span>
-                    </button>
+                    </div>
+                  </button>
 
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-accent-gold/15 text-accent-gold">
+                      {FORMAT_LABELS[primary.format]}
+                    </span>
                     {isOwner && (
                       <button
                         type="button"
                         title="Eliminar publicación"
                         onClick={() => void handleDeletePub(primary.id)}
-                        className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/15 shrink-0"
+                        className="p-1.5 rounded-full text-red-500 hover:bg-red-500/15 transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
+                </div>
 
-                  {/* Título y metadata limpia */}
+                {/* 2. Portada o vista editorial central */}
+                {primary.cover ? (
                   <button
                     type="button"
                     onClick={() => setSheetPub(primary)}
-                    className="text-left flex flex-col gap-1 flex-1"
+                    className="w-full aspect-[4/3] sm:aspect-[16/11] overflow-hidden bg-black/20 block"
                   >
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-light-primary dark:text-accent-gold font-medium">
-                      <span>
-                        {FORMAT_LABELS[primary.format]} ·{' '}
-                        {primary.format === 'cronologia'
-                          ? `${primary.timelineEvents?.length || 0} eventos`
-                          : `${totalWords.toLocaleString('es')} palabras`}
-                      </span>
-                      {episodes.length > 1 && primary.format !== 'cronologia' && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent-gold/15 text-accent-gold">
-                          <Layers className="w-3 h-3" />
-                          {episodes.length} ep.
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="font-headline text-xl font-semibold leading-snug line-clamp-2">
+                    <img
+                      src={primary.cover}
+                      alt={primary.title}
+                      className="w-full h-full object-cover hover:scale-[1.015] transition-transform duration-300"
+                    />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSheetPub(primary)}
+                    className="w-full px-6 py-8 bg-gradient-to-br from-accent-gold/20 via-light-surface-container to-light-surface dark:from-accent-gold/20 dark:via-dark-surface-container dark:to-dark-surface border-y border-light-outline-variant/40 dark:border-dark-outline-variant/40 text-left flex flex-col gap-1.5"
+                  >
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-accent-gold">
+                      {primary.format === 'cronologia'
+                        ? `${primary.timelineEvents?.length || 0} eventos`
+                        : `${totalWords.toLocaleString('es')} palabras`}
+                    </span>
+                    <span className="font-headline text-2xl font-semibold leading-tight">
                       {primary.title}
-                    </h3>
-
+                    </span>
                     {primary.chapterTitle && (
-                      <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                        {episodes.length > 1
-                          ? `Último: ${primary.chapterTitle}`
-                          : primary.chapterTitle}
+                      <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {primary.chapterTitle}
                       </span>
-                    )}
-
-                    {excerpt && (
-                      <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-3 mt-1 leading-relaxed">
-                        {renderFormattedInline(excerpt)}
-                      </p>
                     )}
                   </button>
+                )}
 
-                  {/* Acciones */}
-                  <div className="pt-2.5 mt-auto border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleLike(primary.id)}
-                        className={`inline-flex items-center gap-1 transition-colors ${
-                          like.liked
-                            ? 'text-rose-500 font-medium'
-                            : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-rose-500'
-                        }`}
-                      >
-                        <Heart
-                          className={`w-4 h-4 ${
-                            like.liked ? 'fill-current' : ''
-                          }`}
-                        />
-                        <span className="font-mono tabular-nums">
-                          {like.count}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setSheetPub(primary)}
-                        className="inline-flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
-                      >
-                        <MessageCircle className="w-4 h-4" />
-                        Ver ficha
-                      </button>
-                    </div>
+                {/* 3. Barra de acciones estilo Instagram */}
+                <div className="px-4 pt-3 pb-1.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-3.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleLike(primary.id)}
+                      aria-label="Me gusta"
+                      className={`inline-flex items-center gap-1.5 text-xs font-medium transition-colors ${
+                        like.liked
+                          ? 'text-rose-500'
+                          : 'text-light-on-surface dark:text-dark-on-surface hover:text-rose-500'
+                      }`}
+                    >
+                      <Heart
+                        className={`w-5 h-5 ${like.liked ? 'fill-current' : ''}`}
+                      />
+                    </button>
 
                     <button
                       type="button"
-                      title={isSaved ? 'Quitar de guardados' : 'Guardar'}
-                      onClick={() => void handleToggleSave(primary)}
-                      className={`p-1 rounded-md transition-colors ${
-                        isSaved
-                          ? 'text-accent-gold'
-                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-accent-gold'
-                      }`}
+                      onClick={() =>
+                        setExpandedCommentsPubId((cur) =>
+                          cur === primary.id ? null : primary.id
+                        )
+                      }
+                      aria-label="Comentarios"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-light-on-surface dark:text-dark-on-surface hover:text-accent-gold transition-colors"
                     >
-                      <Bookmark
-                        className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
-                      />
+                      <MessageCircle className="w-5 h-5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSheetPub(primary)}
+                      className="px-3 py-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-[11px] font-semibold hover:border-accent-gold transition-colors"
+                    >
+                      Leer obra
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    title={isSaved ? 'Quitar de guardados' : 'Guardar'}
+                    onClick={() => void handleToggleSave(primary)}
+                    className={`p-1 rounded-full transition-colors ${
+                      isSaved
+                        ? 'text-accent-gold'
+                        : 'text-light-on-surface dark:text-dark-on-surface hover:text-accent-gold'
+                    }`}
+                  >
+                    <Bookmark
+                      className={`w-5 h-5 ${isSaved ? 'fill-current' : ''}`}
+                    />
+                  </button>
+                </div>
+
+                {/* 4. Contadores, título y descripción */}
+                <div className="px-4 pb-4 flex flex-col gap-1.5">
+                  <div className="flex items-center gap-3 text-xs font-semibold font-mono tabular-nums">
+                    <span>
+                      {like.count} {like.count === 1 ? 'me gusta' : 'me gusta'}
+                    </span>
+                    {episodes.length > 1 && primary.format !== 'cronologia' && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-sans font-medium text-accent-gold">
+                        <Layers className="w-3 h-3" />
+                        {episodes.length} episodios
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="text-xs leading-relaxed">
+                    <button
+                      type="button"
+                      onClick={() => setSheetPub(primary)}
+                      className="font-semibold mr-1.5 hover:underline"
+                    >
+                      {primary.title}
+                    </button>
+                    {primary.chapterTitle && (
+                      <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        ({primary.chapterTitle}) ·{' '}
+                      </span>
+                    )}
+                    {excerpt && (
+                      <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {renderFormattedInline(excerpt)}
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSheetPub(primary)}
+                    className="self-start text-[11px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-accent-gold mt-0.5"
+                  >
+                    Ver ficha completa y capítulos
+                  </button>
+
+                  {/* Comentarios rápidos desplegables */}
+                  {commentsOpen && (
+                    <div className="mt-2 pt-3 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex flex-col gap-2.5">
+                      {loadingComments ? (
+                        <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Cargando comentarios…
+                        </span>
+                      ) : comments.length === 0 ? (
+                        <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Aún no hay comentarios. Sé el primero en escribir.
+                        </span>
+                      ) : (
+                        <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-1">
+                          {comments.map((c) => (
+                            <div
+                              key={c.id}
+                              className="flex items-start justify-between gap-2 text-xs bg-light-surface dark:bg-dark-surface rounded-2xl px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-semibold mr-1.5">
+                                  {c.authorName}
+                                </span>
+                                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant break-words">
+                                  {c.text}
+                                </span>
+                              </div>
+                              {c.authorId === currentUser.uid && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleDeleteComment(primary.id, c.id)
+                                  }
+                                  className="text-red-500 hover:opacity-80 shrink-0"
+                                  title="Borrar comentario"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <form
+                        onSubmit={(e) => void handleAddInlineComment(e, primary.id)}
+                        className="flex items-center gap-2"
+                      >
+                        <input
+                          type="text"
+                          value={inlineCommentDraft}
+                          onChange={(e) => setInlineCommentDraft(e.target.value)}
+                          placeholder="Escribe un comentario…"
+                          maxLength={1000}
+                          className="flex-1 h-9 px-3.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs outline-none focus:border-accent-gold"
+                        />
+                        <button
+                          type="submit"
+                          disabled={sendingComment || !inlineCommentDraft.trim()}
+                          aria-label="Enviar comentario"
+                          className="w-9 h-9 rounded-full bg-accent-gold text-light-on-primary-container inline-flex items-center justify-center disabled:opacity-40 shrink-0"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                        </button>
+                      </form>
+                    </div>
+                  )}
                 </div>
               </article>
             );
@@ -720,7 +856,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={(e) => void handlePublish(e)}
-            className="w-full max-w-lg rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-surface-container p-5 flex flex-col gap-4 shadow-2xl"
+            className="w-full max-w-lg rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-surface-container p-5 sm:p-6 flex flex-col gap-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-2xl font-medium">
@@ -729,17 +865,17 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPublishOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+                className="p-1.5 rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-light-surface-container dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-xs">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-light-surface-container dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-xs">
               <button
                 type="button"
                 onClick={() => setPubKind('chapter')}
-                className={`py-1.5 rounded-lg font-medium ${
+                className={`py-1.5 rounded-full font-medium ${
                   pubKind === 'chapter'
                     ? 'bg-accent-gold text-light-on-primary-container'
                     : ''
@@ -750,7 +886,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPubKind('timeline')}
-                className={`py-1.5 rounded-lg font-medium ${
+                className={`py-1.5 rounded-full font-medium ${
                   pubKind === 'timeline'
                     ? 'bg-accent-gold text-light-on-primary-container'
                     : ''
@@ -777,7 +913,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                         setSelChapIdx(0);
                         setSynopsisDraft(projects[i]?.s || '');
                       }}
-                      className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
+                      className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3.5 py-2 text-xs"
                     >
                       {projects.map((p, i) => (
                         <option key={i} value={i}>
@@ -811,7 +947,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                           (selectedProject?.c.length || 1) - 1
                         )}
                         onChange={(e) => setSelChapIdx(Number(e.target.value))}
-                        className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
+                        className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3.5 py-2 text-xs"
                       >
                         {(selectedProject?.c || []).map((c, i) => (
                           <option key={i} value={i}>
@@ -834,7 +970,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                             | 'manhwa_imagen'
                         )
                       }
-                      className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
+                      className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3.5 py-2 text-xs"
                     >
                       <option value="novela">Novela / Relato clásico</option>
                       <option value="manhwa_texto">
@@ -857,7 +993,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                     maxLength={140}
                     value={timelineTitle}
                     onChange={(e) => setTimelineTitle(e.target.value)}
-                    className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
+                    className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3.5 py-2 text-xs"
                   />
                 </label>
                 {timelineWorks.length > 0 && (
@@ -866,7 +1002,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                     <select
                       value={timelineWork}
                       onChange={(e) => setTimelineWork(e.target.value)}
-                      className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
+                      className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3.5 py-2 text-xs"
                     >
                       <option value="">
                         Todos los eventos ({timelineEvents.length})
@@ -890,7 +1026,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                 value={synopsisDraft}
                 onChange={(e) => setSynopsisDraft(e.target.value)}
                 placeholder="Breve descripción para los lectores (admite **negritas**)…"
-                className="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3 py-2 text-xs"
+                className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface px-3.5 py-2 text-xs"
               />
             </label>
 
@@ -902,7 +1038,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPublishOpen(false)}
-                className="px-3.5 py-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-xs"
+                className="px-4 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs"
               >
                 Cancelar
               </button>
@@ -913,7 +1049,7 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                   (pubKind === 'chapter' && projects.length === 0) ||
                   (pubKind === 'timeline' && timelineEvents.length === 0)
                 }
-                className="px-4 py-2 rounded-lg bg-accent-gold text-light-on-primary-container text-xs font-medium disabled:opacity-40"
+                className="px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold disabled:opacity-40"
               >
                 {publishing ? 'Publicando…' : 'Publicar ahora'}
               </button>
@@ -961,7 +1097,9 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
           sendingComment={sendingComment}
           onCommentDraftChange={setCommentDraft}
           onAddComment={(e) => void handleAddComment(e)}
-          onDeleteComment={(commentId) => void handleDeleteComment(commentId)}
+          onDeleteComment={(commentId) =>
+            void handleDeleteComment(readingPub.id, commentId)
+          }
           onToggleLike={() => void handleToggleLike(readingPub.id)}
           onToggleSave={() => void handleToggleSave(readingPub)}
           onOpenAuthorProfile={onOpenAuthorProfile}

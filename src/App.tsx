@@ -37,7 +37,10 @@ import {
 import { StudioLaunchTarget } from './components/sections/IllustrationStudio';
 import { TikTokProfileSection } from './components/sections/TikTokProfileSection';
 import { blocksToPlainText } from './lib/nantoUtils';
-import { savePublicProfile } from './lib/communitySync';
+import {
+  savePublicProfile,
+  syncPublicProjectChapters,
+} from './lib/communitySync';
 import {
   CloudUIProps,
   SettingsSection,
@@ -210,6 +213,44 @@ export default function App() {
     data.profile,
     data.p.length,
     totalWords,
+  ]);
+
+  useEffect(() => {
+    const uid = cloudAuth.user?.uid;
+    const proj = currentProject;
+    if (!uid || !isOnline || !proj || proj.visibility !== 'public') return;
+
+    const timer = window.setTimeout(() => {
+      void syncPublicProjectChapters({
+        author: {
+          uid,
+          name:
+            data.profile?.name ||
+            cloudAuth.user?.displayName ||
+            'Escritor en NANTO',
+          handle: data.profile?.handle || '',
+          avatar:
+            data.profile?.avatar ||
+            cloudAuth.user?.photoURL ||
+            undefined,
+        },
+        project: proj,
+        chapterIndex: data.ch,
+      }).catch(() => {
+        // evita romper el editor si falla la conexión momentáneamente
+      });
+    }, 1100);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    cloudAuth.user?.uid,
+    cloudAuth.user?.displayName,
+    cloudAuth.user?.photoURL,
+    isOnline,
+    data.profile,
+    currentProject,
+    currentChapter,
+    data.ch,
   ]);
 
   const effectiveSaveStatus = cloudAuth.formatSyncLabel(saveStatus);

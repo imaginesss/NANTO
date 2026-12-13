@@ -79,6 +79,7 @@ export interface PublicationComment {
   authorAvatar?: string;
   text: string;
   createdAtMs: number;
+  updatedAtMs?: number;
 }
 
 export interface SavedPublicationDoc {
@@ -980,6 +981,7 @@ export async function listComments(
             : undefined,
         text: String(cd.text || ''),
         createdAtMs: tsMs(cd.createdAt),
+        updatedAtMs: cd.updatedAt ? tsMs(cd.updatedAt) : undefined,
       };
     })
     .sort((a, b) => a.createdAtMs - b.createdAtMs);
@@ -1011,6 +1013,30 @@ export async function addComment(
     authorAvatar,
     text: trimmed,
     createdAtMs: Date.now(),
+  };
+}
+
+export async function updateComment(
+  pubId: string,
+  commentId: string,
+  newText: string
+): Promise<PublicationComment> {
+  const trimmed = clamp(newText.trim(), 1000);
+  if (!trimmed) {
+    throw new Error('El comentario no puede estar vacío.');
+  }
+  const now = Date.now();
+  await updateDoc(doc(db, `publications/${pubId}/comments`, commentId), {
+    text: trimmed,
+    updatedAt: serverTimestamp(),
+  });
+  return {
+    id: commentId,
+    authorId: '',
+    authorName: '',
+    text: trimmed,
+    createdAtMs: now,
+    updatedAtMs: now,
   };
 }
 

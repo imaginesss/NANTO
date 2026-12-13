@@ -7,15 +7,29 @@ export interface ImportedProjectPreview {
   warning?: string;
 }
 
+export interface ImportedChapterContent {
+  textToAppend: string;
+  blocksToAppend: ChapterBlock[];
+  sourceLabel: string;
+  warning?: string;
+}
+
 function stripExtension(filename: string): string {
-  return filename.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Obra importada';
+  return (
+    filename
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[_-]+/g, ' ')
+      .trim() || 'Obra importada'
+  );
 }
 
 function readFileAsText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(new Error('No se pudo leer el archivo de texto.'));
+    reader.onload = () =>
+      resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () =>
+      reject(new Error('No se pudo leer el archivo de texto.'));
     reader.readAsText(file, 'utf-8');
   });
 }
@@ -23,8 +37,10 @@ function readFileAsText(file: File): Promise<string> {
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.onload = () =>
+      resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () =>
+      reject(new Error('No se pudo leer la imagen.'));
     reader.readAsDataURL(file);
   });
 }
@@ -42,7 +58,6 @@ function splitTextIntoChapters(rawText: string, fallbackTitle: string): Chapter[
     ];
   }
 
-  // Detecta encabezados comunes de capítulos o títulos Markdown (# / ##)
   const headingRegex =
     /(?:^|\n)(?:#{1,3}\s+.+|(?:cap[ií]tulo|cap\.?|episodio|ep\.?|parte|acto)\s+\d+[^\n]*)/gim;
 
@@ -51,12 +66,13 @@ function splitTextIntoChapters(rawText: string, fallbackTitle: string): Chapter[
     const chapters: Chapter[] = [];
     for (let i = 0; i < matches.length; i++) {
       const start = matches[i].index ?? 0;
-      const end = i + 1 < matches.length ? (matches[i + 1].index ?? normalized.length) : normalized.length;
+      const end =
+        i + 1 < matches.length
+          ? (matches[i + 1].index ?? normalized.length)
+          : normalized.length;
       const chunk = normalized.slice(start, end).trim();
       const lines = chunk.split('\n');
-      const rawHeading = (lines[0] || '')
-        .replace(/^#{1,3}\s+/, '')
-        .trim();
+      const rawHeading = (lines[0] || '').replace(/^#{1,3}\s+/, '').trim();
       const body = lines.slice(1).join('\n').trim();
       chapters.push({
         t: rawHeading || `Capítulo ${i + 1}`,
@@ -82,7 +98,6 @@ function extractReadablePdfText(bytes: Uint8Array): string {
   const latin = new TextDecoder('latin1').decode(bytes);
   const chunks: string[] = [];
 
-  // Extrae literales entre paréntesis en operadores de texto PDF: (texto) Tj / TJ
   const parenRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*(?:Tj|'|")/g;
   let match: RegExpExecArray | null;
   while ((match = parenRegex.exec(latin)) !== null) {
@@ -114,10 +129,10 @@ export async function importFilesToProject(
 
   const nowIso = new Date().toISOString();
   const imageFiles = files.filter(
-    (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(f.name)
+    (f) =>
+      f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(f.name)
   );
 
-  // Caso 1: Una o varias imágenes -> Obra ilustrada / Manga o Cómic
   if (imageFiles.length > 0 && files.length === imageFiles.length) {
     const sortedImgs = [...imageFiles].sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true })
@@ -166,7 +181,6 @@ export async function importFilesToProject(
     };
   }
 
-  // Caso 2: Documento único (.txt, .md, .pdf)
   const file = files[0];
   const lowerName = file.name.toLowerCase();
   const defaultTitle = stripExtension(file.name);
@@ -198,7 +212,7 @@ export async function importFilesToProject(
         },
         sourceLabel: `PDF (${file.name})`,
         warning:
-          'No se pudo extraer texto legible de este PDF (puede ser escaneado o tener compresión/cifrado). Se creó un borrador vacío con su título para que completes el texto.',
+          'No se pudo extraer texto legible de este PDF (puede ser escaneado o tener compresión/cifrado). Se creó un borrador vacío para que completes el texto.',
       };
     }
 
@@ -221,7 +235,6 @@ export async function importFilesToProject(
     };
   }
 
-  // .txt, .md u otro archivo de texto plano
   const text = await readFileAsText(file);
   const chapters = splitTextIntoChapters(text, defaultTitle);
   const project: Project = {
@@ -241,5 +254,67 @@ export async function importFilesToProject(
     sourceLabel: `${file.name} (${chapters.length} ${
       chapters.length === 1 ? 'capítulo' : 'capítulos'
     })`,
+  };
+}
+
+export async function importFilesIntoChapterContent(
+  files: File[]
+): Promise<ImportedChapterContent> {
+  if (!files.length) {
+    throw new Error('Selecciona al menos un archivo.');
+  }
+
+  const imageFiles = files.filter(
+    (f) =>
+      f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(f.name)
+  );
+
+  if (imageFiles.length > 0 && files.length === imageFiles.length) {
+    const sortedImgs = [...imageFiles].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true })
+    );
+    const dataUrls = await Promise.all(sortedImgs.map(readFileAsDataUrl));
+    const blocksToAppend: ChapterBlock[] = dataUrls.map((img) => ({
+      img,
+      panelGap: 'normal',
+      panelWidth: 'full',
+    }));
+
+    return {
+      textToAppend: '',
+      blocksToAppend,
+      sourceLabel: `${sortedImgs.length} ${
+        sortedImgs.length === 1 ? 'viñeta' : 'viñetas'
+      }`,
+    };
+  }
+
+  const file = files[0];
+  const lowerName = file.name.toLowerCase();
+
+  if (lowerName.endsWith('.pdf') || file.type === 'application/pdf') {
+    const buffer = await file.arrayBuffer();
+    const extracted = extractReadablePdfText(new Uint8Array(buffer));
+    if (countWords(extracted) < 5) {
+      return {
+        textToAppend: '',
+        blocksToAppend: [],
+        sourceLabel: file.name,
+        warning:
+          'No se pudo extraer texto legible de este PDF (puede estar escaneado o comprimido).',
+      };
+    }
+    return {
+      textToAppend: extracted,
+      blocksToAppend: [{ t: extracted }],
+      sourceLabel: file.name,
+    };
+  }
+
+  const text = (await readFileAsText(file)).replace(/\r\n/g, '\n').trim();
+  return {
+    textToAppend: text,
+    blocksToAppend: text ? [{ t: text }] : [],
+    sourceLabel: file.name,
   };
 }

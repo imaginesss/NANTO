@@ -43,7 +43,6 @@ import {
   Link2,
   MapPin,
   Menu,
-  Package,
   PenLine,
   Plus,
   Search,
@@ -189,6 +188,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       </div>
     );
   }
+
   const updateProject = (patch: Partial<Project>) => {
     onUpdateData((prev) => {
       const nextProjects = [...prev.p];
@@ -915,33 +915,85 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               </span>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
-                {(
-                  [
-                    ['Conexiones y grupos', Link2, 'Conexiones'],
-                    ['Glosario', BookOpen, 'Glosario'],
-                    ['Lugares', MapPin, 'Mundo'],
-                    ['Notas', FileText, 'Notas'],
-                    ['Poderes y reglas', Sparkles, 'Canon'],
-                    ['Eventos', Calendar, 'Historia'],
-                    ['Especies', ShieldAlert, 'Canon'],
-                    ['Objetos', Package, 'Detective'],
-                    ['Documentos', FileText, 'Mundo'],
-                  ] as const
-                ).map(([label, IconComp, targetTab]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => {
-                      flushDraft();
-                      setDrawerOpen(false);
-                      onChangeTab(targetTab);
-                    }}
-                    className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold"
-                  >
-                    <IconComp className="w-4 h-4" />
-                    <span className="text-center leading-tight">{label}</span>
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onChangeTab('Conexiones');
+                  }}
+                  className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold transition-colors"
+                >
+                  <Link2 className="w-4 h-4" />
+                  <span className="text-center leading-tight">
+                    Conexiones y grupos
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onChangeTab('Glosario');
+                  }}
+                  className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold transition-colors"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span className="text-center leading-tight">Glosario</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onNavigate('universos');
+                  }}
+                  className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold transition-colors"
+                >
+                  <MapPin className="w-4 h-4" />
+                  <span className="text-center leading-tight">Lugares</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onChangeTab('Notas');
+                  }}
+                  className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold transition-colors"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span className="text-center leading-tight">Notas</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onNavigate('planificacion');
+                  }}
+                  className="col-span-2 flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold transition-colors"
+                >
+                  <Calendar className="w-4 h-4 text-accent-gold shrink-0" />
+                  <span>Eventos</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onChangeTab('Canon');
+                  }}
+                  className="col-span-2 flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface font-medium hover:border-accent-gold transition-colors"
+                >
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>Especies</span>
+                </button>
               </div>
             </div>
 
@@ -994,6 +1046,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
           </aside>
         </div>
       )}
+
       {/* Cabecera superior */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -1747,7 +1800,7 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => updateProject({ cover: undefined })}
-                  className="px-3 py-1.5 rounded-full text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-light-on-surface"
+                  className="px-3 py-1.5 rounded-full text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
                 >
                   Quitar portada
                 </button>

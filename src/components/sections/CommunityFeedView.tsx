@@ -1063,6 +1063,15 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
         <div className="fixed inset-0 z-50 overflow-y-auto bg-light-background dark:bg-dark-background">
           <StorySheetView
             publication={sheetPub}
+            chapters={getEpisodesForPub(sheetPub).map((ep, idx) => ({
+              id: ep.id,
+              number: idx + 1,
+              title: ep.chapterTitle || ep.title || `Capítulo ${idx + 1}`,
+              wordCount: ep.wordCount,
+              publishedAt: ep.createdAtMs
+                ? formatDateShort(ep.createdAtMs)
+                : undefined,
+            }))}
             likesCount={likesMap[sheetPub.id]?.count || 0}
             liked={Boolean(likesMap[sheetPub.id]?.liked)}
             onBack={() => setSheetPub(null)}
@@ -1073,10 +1082,11 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
               if (uid) onOpenAuthorProfile(uid);
               else setSheetPub(current);
             }}
-            onStartReading={() => {
-              const target = sheetPub;
+            onStartReading={(chapterId) => {
+              const eps = getEpisodesForPub(sheetPub);
+              const selected = eps.find((ep) => ep.id === chapterId) || sheetPub;
               setSheetPub(null);
-              setReadingPub(target);
+              setReadingPub(selected);
             }}
           />
         </div>

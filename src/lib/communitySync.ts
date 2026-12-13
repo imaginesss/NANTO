@@ -1,4 +1,3 @@
-
 import {
   Timestamp,
   collection,
@@ -365,8 +364,13 @@ export async function savePublicProfile(
   const prev = existingMap[profile.uid];
   const merged: PublicProfileDoc = {
     uid: profile.uid,
-    name: clamp(profile.name ?? prev?.name ?? 'Escritor en NANTO', 60) || 'Escritor en NANTO',
-    handle: clamp((profile.handle ?? prev?.handle ?? '').replace(/^@+/, ''), 32),
+    name:
+      clamp(profile.name ?? prev?.name ?? 'Escritor en NANTO', 60) ||
+      'Escritor en NANTO',
+    handle: clamp(
+      (profile.handle ?? prev?.handle ?? '').replace(/^@+/, ''),
+      32
+    ),
     bio: clamp(profile.bio ?? prev?.bio ?? '', 500),
     avatar:
       profile.avatar !== undefined
@@ -398,7 +402,6 @@ export async function savePublicProfile(
     lastActiveAtMs: Date.now(),
   };
 
-  // Actualiza caché local al instante antes de esperar red
   existingMap[profile.uid] = merged;
   writeStorageJson(PROFILES_CACHE_KEY, existingMap);
 
@@ -430,7 +433,10 @@ export async function savePublicProfile(
 }
 
 export function subscribePublicProfiles(
-  onUpdate: (profiles: PublicProfileDoc[], byId: Record<string, PublicProfileDoc>) => void,
+  onUpdate: (
+    profiles: PublicProfileDoc[],
+    byId: Record<string, PublicProfileDoc>
+  ) => void,
   max = 80
 ): () => void {
   const initialMap = getCachedProfilesMap();
@@ -444,7 +450,9 @@ export function subscribePublicProfiles(
   return onSnapshot(
     query(collection(db, 'profiles'), limit(max)),
     (snap) => {
-      const nextMap: Record<string, PublicProfileDoc> = { ...getCachedProfilesMap() };
+      const nextMap: Record<string, PublicProfileDoc> = {
+        ...getCachedProfilesMap(),
+      };
       snap.docs.forEach((d) => {
         nextMap[d.id] = mapProfileDoc(d.id, d.data());
       });
@@ -454,9 +462,7 @@ export function subscribePublicProfiles(
       );
       onUpdate(list, nextMap);
     },
-    () => {
-      // mantener caché si hay fallo temporal de red
-    }
+    () => {}
   );
 }
 
@@ -482,9 +488,7 @@ export function subscribePublicProfile(
       writeStorageJson(PROFILES_CACHE_KEY, map);
       onUpdate(mapped);
     },
-    () => {
-      // mantener estado actual si falla red
-    }
+    () => {}
   );
 }
 
@@ -712,24 +716,14 @@ function mapPublicationDoc(
   };
 }
 
-export async function publishChapterToCommunity(params: {
-  author: AuthorIdentity;
-  project: Project;
-  chapterIndex: number;
-  format: 'novela' | 'manhwa_texto' | 'manhwa_imagen';
-  customSynopsis?: string;
-}): Promise<PublicationDoc> {
-  const { author, project, chapterIndex, format, customSynopsis } = params;
-  const chap = project.c[chapterIndex];
-  if (!chap) throw new Error('Capítulo no encontrado.');
-
-  const pubId = makeDocId('pub');
-  const rawBlocks = chap.b?.length ? chap.b : [{ t: chap.x || '' }];
-
+function sanitizeBlocksForPub(
+  rawBlocks: ChapterBlock[],
+  includeImages: boolean
+): ChapterBlock[] {
   let imgBudget = 580000;
-  const safeBlocks = rawBlocks.slice(0, 120).map((b) => {
+  return rawBlocks.slice(0, 120).map((b) => {
     let safeImg: string | undefined;
-    if (format === 'manhwa_imagen' && b.img && b.img.length <= 150000) {
+    if (includeImages && b.img && b.img.length <= 150000) {
       if (imgBudget - b.img.length >= 0) {
         safeImg = b.img;
         imgBudget -= b.img.length;
@@ -760,6 +754,92 @@ export async function publishChapterToCommunity(params: {
           : undefined,
     });
   });
+}
+
+export async function syncPublicProjectChapters(params: {
+  author: AuthorIdentity;
+  project: Project;
+  chapterIndex: number;
+}): Promise<void> {
+  const { author, project, chapterIndex } = params;
+  if (!author.uid || project.visibility !== 'public') return;
+
+  const chap = project.c[chapterIndex];
+  if (!chap) return;
+
+  const snap = await getDocs(
+    query(
+      collection(db, 'publications'),
+      where('authorId', '==', author.uid),
+      limit(60)
+    )
+  );
+
+  const matchingDocs = snap.docs.filter((d) => {
+    const data = d.data();
+    return String(data.title || '').trim() === String(project.t || '').trim();
+  });
+
+  if (matchingDocs.length === 0) return;
+
+  const contentText = clamp(chap.x || '', 110000);
+  const wc = countWords(contentText);
+  const authorAvatar =
+    author.avatar && author.avatar.length <= 115000 ? author.avatar : undefined;
+
+  await Promise.all(
+    matchingDocs.map(async (pubSnap) => {
+      const existing = pubSnap.data();
+      const fmt = existing.format;
+      const includeImages = fmt === 'manhwa_imagen';
+      const rawBlocks = chap.b?.length ? chap.b : [{ t: chap.x || '' }];
+      const safeBlocks = sanitizeBlocksForPub(rawBlocks, includeImages);
+
+      const shouldUpdateChapter =
+        !existing.chapterTitle ||
+        String(existing.chapterTitle).trim() === String(chap.t || '').trim() ||
+        matchingDocs.length === 1;
+
+      const patch = cleanObj({
+        authorName: clamp(author.name || 'Escritor en NANTO', 60) || 'Escritor',
+        authorHandle: clamp(author.handle.replace(/^@+/, ''), 32),
+        authorAvatar,
+        title: clamp(project.t || 'Sin título', 140) || 'Sin título',
+        synopsis: clamp((project.s ?? '').trim(), 1200),
+        tags: clamp(project.tags || '', 200),
+        ...(shouldUpdateChapter
+          ? {
+              chapterTitle: clamp(chap.t || `Capítulo ${chapterIndex + 1}`, 160),
+              contentText,
+              blocks: safeBlocks,
+              wordCount: wc,
+            }
+          : {}),
+        updatedAt: serverTimestamp(),
+      });
+
+      await updateDoc(doc(db, 'publications', pubSnap.id), patch);
+    })
+  );
+}
+
+export async function publishChapterToCommunity(params: {
+  author: AuthorIdentity;
+  project: Project;
+  chapterIndex: number;
+  format: 'novela' | 'manhwa_texto' | 'manhwa_imagen';
+  customSynopsis?: string;
+}): Promise<PublicationDoc> {
+  const { author, project, chapterIndex, format, customSynopsis } = params;
+  const chap = project.c[chapterIndex];
+  if (!chap) throw new Error('Capítulo no encontrado.');
+
+  const pubId = makeDocId('pub');
+  const rawBlocks = chap.b?.length ? chap.b : [{ t: chap.x || '' }];
+  const safeBlocks = sanitizeBlocksForPub(
+    rawBlocks,
+    format === 'manhwa_imagen'
+  );
 
   const contentText = clamp(chap.x || '', 110000);
   const wc = countWords(contentText);
@@ -1517,8 +1597,10 @@ export function subscribeMyDirectChats(
             if (!v || typeof v !== 'object') continue;
             participantMeta[k] = {
               name: String(v.name || 'Escritor en NANTO'),
-              handle: typeof v.handle === 'string' && v.handle ? v.handle : undefined,
-              avatar: typeof v.avatar === 'string' && v.avatar ? v.avatar : undefined,
+              handle:
+                typeof v.handle === 'string' && v.handle ? v.handle : undefined,
+              avatar:
+                typeof v.avatar === 'string' && v.avatar ? v.avatar : undefined,
               avatarFrame:
                 typeof v.avatarFrame === 'string' && v.avatarFrame
                   ? v.avatarFrame
@@ -1601,7 +1683,9 @@ export async function sendDirectMessage(
   const trimmed = clamp(text.trim(), 2000);
   if (!trimmed) return makeDirectChatId(me.uid, other.uid);
   const chatId = await ensureDirectChat(me, other);
-  const msgId = `dm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const msgId = `dm_${Date.now().toString(36)}_${Math.random()
+    .toString(36)
+    .slice(2, 10)}`;
   const avatar =
     me.avatar && me.avatar.length <= 115000 ? me.avatar : undefined;
 
@@ -1636,3 +1720,4 @@ export async function deleteDirectMessage(
 ): Promise<void> {
   await deleteDoc(doc(db, `directChats/${chatId}/messages`, msgId));
 }
+

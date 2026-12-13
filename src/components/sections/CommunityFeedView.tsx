@@ -5,6 +5,7 @@ import {
   Heart,
   Layers,
   MessageCircle,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -29,6 +30,7 @@ import {
   publishTimelineToCommunity,
   toggleLikePublication,
   toggleSavePublication,
+  updateComment,
 } from '../../lib/communitySync';
 import { StorySheetView } from './StorySheetView';
 import { StoryReaderModal } from './StoryReaderModal';
@@ -120,6 +122,11 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
   const [commentDraft, setCommentDraft] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
 
+  // Edición de comentarios en el feed inline
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentDraft, setEditingCommentDraft] = useState('');
+  const [savingCommentEdit, setSavingCommentEdit] = useState(false);
+
   // Comentarios rápidos inline en tarjeta
   const [expandedCommentsPubId, setExpandedCommentsPubId] = useState<
     string | null
@@ -195,6 +202,8 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
 
   useEffect(() => {
     const activePubId = readingPub?.id || expandedCommentsPubId;
+    setEditingCommentId(null);
+    setEditingCommentDraft('');
     if (!activePubId) {
       setComments([]);
       return;
@@ -442,10 +451,62 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
     }
   };
 
+  const handleEditComment = async (
+    pubId: string,
+    commentId: string,
+    newText: string
+  ) => {
+    const trimmed = newText.trim();
+    if (!trimmed) return;
+    try {
+      await updateComment(pubId, commentId, trimmed);
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === commentId
+            ? { ...c, text: trimmed, updatedAtMs: Date.now() }
+            : c
+        )
+      );
+      showToast('Comentario editado.');
+    } catch {
+      showToast('No se pudo editar el comentario.');
+      throw new Error('updateComment failed');
+    }
+  };
+
+  const startInlineEdit = (comment: PublicationComment) => {
+    setEditingCommentId(comment.id);
+    setEditingCommentDraft(comment.text);
+  };
+
+  const cancelInlineEdit = () => {
+    setEditingCommentId(null);
+    setEditingCommentDraft('');
+  };
+
+  const saveInlineEdit = async (pubId: string, commentId: string) => {
+    const trimmed = editingCommentDraft.trim();
+    if (!trimmed || savingCommentEdit) return;
+    setSavingCommentEdit(true);
+    try {
+      await handleEditComment(pubId, commentId, trimmed);
+      setEditingCommentId(null);
+      setEditingCommentDraft('');
+    } catch {
+      // el toast ya se muestra en handleEditComment
+    } finally {
+      setSavingCommentEdit(false);
+    }
+  };
+
   const handleDeleteComment = async (pubId: string, commentId: string) => {
     try {
       await deleteComment(pubId, commentId);
       setComments((prev) => prev.filter((c) => c.id !== commentId));
+      if (editingCommentId === commentId) {
+        setEditingCommentId(null);
+        setEditingCommentDraft('');
+      }
     } catch {
       showToast('No se pudo eliminar el comentario.');
     }
@@ -791,38 +852,106 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
                         </span>
                       ) : (
                         <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-1">
-                          {comments.map((c) => (
-                            <div
-                              key={c.id}
-                              className="flex items-start justify-between gap-2 text-xs bg-light-surface dark:bg-dark-surface rounded-2xl px-3 py-2"
-                            >
-                              <div className="min-w-0">
-                                <span className="font-semibold mr-1.5">
-                                  {c.authorName}
-                                </span>
-                                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant break-words">
-                                  {c.text}
-                                </span>
+                          {comments.map((c) => {
+                            const isCommentOwner =
+                              c.authorId === currentUser.uid;
+                            const isEditing = editingCommentId === c.id;
+
+                            return (
+                              <div
+                                key={c.id}
+                                className="flex flex-col gap-1.5 text-xs bg-light-surface dark:bg-dark-surface rounded-2xl px-3 py-2"
+                              >
+                                {isEditing ? (
+                                  <div className="flex flex-col gap-1.5">
+                                    <textarea
+                                      rows={2}
+                                      maxLength={1000}
+                                      value={editingCommentDraft}
+                                      onChange={(e) =>
+                                        setEditingCommentDraft(e.target.value)
+                                      }
+                                      className="w-full rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-accent-gold/70 px-2.5 py-1.5 text-xs outline-none resize-none"
+                                    />
+                                    <div className="flex items-center justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={cancelInlineEdit}
+                                        disabled={savingCommentEdit}
+                                        className="px-2.5 py-1 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-[11px]"
+                                      >
+                                        Cancelar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void saveInlineEdit(primary.id, c.id)
+                                        }
+                                        disabled={
+                                          savingCommentEdit ||
+                                          !editingCommentDraft.trim()
+                                        }
+                                        className="px-2.5 py-1 rounded-full bg-accent-gold text-light-on-primary-container text-[11px] font-semibold disabled:opacity-40"
+                                      >
+                                        {savingCommentEdit
+                                          ? 'Guardando…'
+                                          : 'Guardar'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <span className="font-semibold mr-1.5">
+                                        {c.authorName}
+                                      </span>
+                                      <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant break-words">
+                                        {c.text}
+                                      </span>
+                                      {c.updatedAtMs ? (
+                                        <span className="ml-1.5 text-[10px] italic text-light-on-surface-variant/70 dark:text-dark-on-surface-variant/70">
+                                          (editado)
+                                        </span>
+                                      ) : null}
+                                    </div>
+
+                                    {isCommentOwner && (
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => startInlineEdit(c)}
+                                          className="p-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-accent-gold"
+                                          title="Editar comentario"
+                                        >
+                                          <Pencil className="w-3 h-3" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleDeleteComment(
+                                              primary.id,
+                                              c.id
+                                            )
+                                          }
+                                          className="p-1 text-red-500 hover:opacity-80"
+                                          title="Borrar comentario"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
-                              {c.authorId === currentUser.uid && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleDeleteComment(primary.id, c.id)
-                                  }
-                                  className="text-red-500 hover:opacity-80 shrink-0"
-                                  title="Borrar comentario"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              )}
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
 
                       <form
-                        onSubmit={(e) => void handleAddInlineComment(e, primary.id)}
+                        onSubmit={(e) =>
+                          void handleAddInlineComment(e, primary.id)
+                        }
                         className="flex items-center gap-2"
                       >
                         <input
@@ -1084,7 +1213,8 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
             }}
             onStartReading={(chapterId) => {
               const eps = getEpisodesForPub(sheetPub);
-              const selected = eps.find((ep) => ep.id === chapterId) || sheetPub;
+              const selected =
+                eps.find((ep) => ep.id === chapterId) || sheetPub;
               setSheetPub(null);
               setReadingPub(selected);
             }}
@@ -1107,6 +1237,9 @@ export const CommunityFeedView: React.FC<CommunityFeedViewProps> = ({
           sendingComment={sendingComment}
           onCommentDraftChange={setCommentDraft}
           onAddComment={(e) => void handleAddComment(e)}
+          onEditComment={(commentId, newText) =>
+            handleEditComment(readingPub.id, commentId, newText)
+          }
           onDeleteComment={(commentId) =>
             void handleDeleteComment(readingPub.id, commentId)
           }

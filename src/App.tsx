@@ -37,6 +37,7 @@ import {
 import { StudioLaunchTarget } from './components/sections/IllustrationStudio';
 import { TikTokProfileSection } from './components/sections/TikTokProfileSection';
 import { blocksToPlainText } from './lib/nantoUtils';
+import { savePublicProfile } from './lib/communitySync';
 import {
   CloudUIProps,
   SettingsSection,
@@ -139,6 +140,7 @@ export default function App() {
       return () => mq.removeEventListener('change', listener);
     }
   }, [themeModePref, setTheme]);
+
   const isOnline = useOnlineStatus();
   const cloudAuth = useCloudAuth({
     data,
@@ -165,6 +167,50 @@ export default function App() {
   const [openCommunityChatUid, setOpenCommunityChatUid] = useState<
     string | null
   >(null);
+
+  useEffect(() => {
+    const uid = cloudAuth.user?.uid;
+    if (!uid || !isOnline || !data.profile) return;
+
+    const timer = window.setTimeout(() => {
+      void savePublicProfile({
+        uid,
+        name:
+          data.profile?.name ||
+          cloudAuth.user?.displayName ||
+          'Escritor en NANTO',
+        handle: data.profile?.handle || '',
+        bio: data.profile?.bio || '',
+        avatar:
+          data.profile?.avatar ||
+          cloudAuth.user?.photoURL ||
+          undefined,
+        banner: data.profile?.banner,
+        bannerPreset: data.profile?.bannerPreset,
+        avatarFrame: data.profile?.avatarFrame,
+        profileOrnament: data.profile?.profileOrnament,
+        accentColor: data.profile?.accentColor,
+        profileTitle: data.profile?.profileTitle,
+        socialLinks: data.profile?.socialLinks,
+        accountStatus: cloudAuth.profileMeta.accountStatus,
+        worksCount: data.p.length,
+        totalWords,
+      }).catch(() => {
+        // evita romper la UI si falla temporalmente la red
+      });
+    }, 600);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    cloudAuth.user?.uid,
+    cloudAuth.user?.displayName,
+    cloudAuth.user?.photoURL,
+    cloudAuth.profileMeta.accountStatus,
+    isOnline,
+    data.profile,
+    data.p.length,
+    totalWords,
+  ]);
 
   const effectiveSaveStatus = cloudAuth.formatSyncLabel(saveStatus);
   const isArchivedOldBook =
@@ -334,6 +380,7 @@ export default function App() {
       />
     );
   }
+
   return (
     <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden flex bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface transition-colors">
       {/* Barra lateral de escritorio */}
@@ -367,7 +414,7 @@ export default function App() {
             className="flex items-center gap-2 whitespace-nowrap shrink-0"
           >
             <img
-              src="/nanto-logo.png"
+              src={`${import.meta.env.BASE_URL}nanto-logo.png`}
               alt="Logo de NANTO"
               className="w-auto h-9 rounded object-contain"
             />

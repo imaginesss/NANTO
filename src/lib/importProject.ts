@@ -34,13 +34,63 @@ function readFileAsText(file: File): Promise<string> {
   });
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
+function compressImageFileToDataUrl(
+  file: File,
+  maxDim = 960,
+  quality = 0.75,
+  maxChars = 160000
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () =>
-      resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () =>
-      reject(new Error('No se pudo leer la imagen.'));
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.onload = () => {
+      const rawUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawUrl) {
+        reject(new Error('La imagen está vacía.'));
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = () => reject(new Error('Imagen inválida o dañada.'));
+      img.onload = () => {
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.max(1, Math.round((height * maxDim) / width));
+            width = maxDim;
+          } else {
+            width = Math.max(1, Math.round((width * maxDim) / height));
+            height = maxDim;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawUrl);
+          return;
+        }
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        let q = quality;
+        let out = canvas.toDataURL('image/jpeg', q);
+        while (out.length > maxChars && q > 0.35) {
+          q -= 0.1;
+          out = canvas.toDataURL('image/jpeg', q);
+        }
+
+        resolve(out);
+      };
+      img.src = rawUrl;
+    };
     reader.readAsDataURL(file);
   });
 }
@@ -137,7 +187,9 @@ export async function importFilesToProject(
     const sortedImgs = [...imageFiles].sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true })
     );
-    const dataUrls = await Promise.all(sortedImgs.map(readFileAsDataUrl));
+    const dataUrls = await Promise.all(
+      sortedImgs.map((imgFile) => compressImageFileToDataUrl(imgFile))
+    );
     const blocks: ChapterBlock[] = dataUrls.map((img) => ({
       img,
       panelGap: 'normal',
@@ -273,7 +325,9 @@ export async function importFilesIntoChapterContent(
     const sortedImgs = [...imageFiles].sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true })
     );
-    const dataUrls = await Promise.all(sortedImgs.map(readFileAsDataUrl));
+    const dataUrls = await Promise.all(
+      sortedImgs.map((imgFile) => compressImageFileToDataUrl(imgFile))
+    );
     const blocksToAppend: ChapterBlock[] = dataUrls.map((img) => ({
       img,
       panelGap: 'normal',

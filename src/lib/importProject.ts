@@ -1,0 +1,245 @@
+import { Chapter, ChapterBlock, Project, WritingMode } from '../types/nanto';
+import { countWords } from './nantoUtils';
+
+export interface ImportedProjectPreview {
+  project: Project;
+  sourceLabel: string;
+  warning?: string;
+}
+
+function stripExtension(filename: string): string {
+  return filename.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Obra importada';
+}
+
+function readFileAsText(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo de texto.'));
+    reader.readAsText(file, 'utf-8');
+  });
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function splitTextIntoChapters(rawText: string, fallbackTitle: string): Chapter[] {
+  const normalized = rawText.replace(/\r\n/g, '\n').trim();
+  if (!normalized) {
+    return [
+      {
+        t: 'Capítulo 1',
+        x: '',
+        s: 'Borrador',
+        mode: 'texto',
+      },
+    ];
+  }
+
+  // Detecta encabezados comunes de capítulos o títulos Markdown (# / ##)
+  const headingRegex =
+    /(?:^|\n)(?:#{1,3}\s+.+|(?:cap[ií]tulo|cap\.?|episodio|ep\.?|parte|acto)\s+\d+[^\n]*)/gim;
+
+  const matches = [...normalized.matchAll(headingRegex)];
+  if (matches.length >= 2) {
+    const chapters: Chapter[] = [];
+    for (let i = 0; i < matches.length; i++) {
+      const start = matches[i].index ?? 0;
+      const end = i + 1 < matches.length ? (matches[i + 1].index ?? normalized.length) : normalized.length;
+      const chunk = normalized.slice(start, end).trim();
+      const lines = chunk.split('\n');
+      const rawHeading = (lines[0] || '')
+        .replace(/^#{1,3}\s+/, '')
+        .trim();
+      const body = lines.slice(1).join('\n').trim();
+      chapters.push({
+        t: rawHeading || `Capítulo ${i + 1}`,
+        x: body,
+        s: 'Borrador',
+        mode: 'texto',
+      });
+    }
+    return chapters;
+  }
+
+  return [
+    {
+      t: fallbackTitle || 'Capítulo 1',
+      x: normalized,
+      s: 'Borrador',
+      mode: 'texto',
+    },
+  ];
+}
+
+function extractReadablePdfText(bytes: Uint8Array): string {
+  const latin = new TextDecoder('latin1').decode(bytes);
+  const chunks: string[] = [];
+
+  // Extrae literales entre paréntesis en operadores de texto PDF: (texto) Tj / TJ
+  const parenRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*(?:Tj|'|")/g;
+  let match: RegExpExecArray | null;
+  while ((match = parenRegex.exec(latin)) !== null) {
+    const unescaped = match[1]
+      .replace(/\\n/g, '\n')
+      .replace(/\\r/g, '\n')
+      .replace(/\\t/g, ' ')
+      .replace(/\\\(/g, '(')
+      .replace(/\\\)/g, ')')
+      .replace(/\\\\/g, '\\');
+    const cleaned = unescaped.replace(/\s+/g, ' ').trim();
+    if (cleaned) chunks.push(cleaned);
+  }
+
+  return chunks.join('\n\n').trim();
+}
+
+export async function importFilesToProject(
+  files: File[],
+  options?: {
+    titleOverride?: string;
+    categoryOverride?: string;
+    modeOverride?: WritingMode;
+  }
+): Promise<ImportedProjectPreview> {
+  if (!files.length) {
+    throw new Error('Selecciona al menos un archivo.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const imageFiles = files.filter(
+    (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(f.name)
+  );
+
+  // Caso 1: Una o varias imágenes -> Obra ilustrada / Manga o Cómic
+  if (imageFiles.length > 0 && files.length === imageFiles.length) {
+    const sortedImgs = [...imageFiles].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true })
+    );
+    const dataUrls = await Promise.all(sortedImgs.map(readFileAsDataUrl));
+    const blocks: ChapterBlock[] = dataUrls.map((img) => ({
+      img,
+      panelGap: 'normal',
+      panelWidth: 'full',
+    }));
+
+    const title =
+      options?.titleOverride?.trim() ||
+      (sortedImgs.length === 1
+        ? stripExtension(sortedImgs[0].name)
+        : `Cómic importado (${sortedImgs.length} paneles)`);
+
+    const project: Project = {
+      t: title,
+      k: options?.categoryOverride || 'Manga / Cómic',
+      mode: options?.modeOverride || 'manhwa_imagen',
+      st: 'En progreso',
+      visibility: 'private',
+      cover: dataUrls[0],
+      s: `Importado desde ${sortedImgs.length} ${
+        sortedImgs.length === 1 ? 'imagen' : 'imágenes'
+      }.`,
+      c: [
+        {
+          t: 'Episodio 1',
+          x: '',
+          b: blocks,
+          s: 'Borrador',
+          mode: 'manhwa_imagen',
+        },
+      ],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    return {
+      project,
+      sourceLabel: `${sortedImgs.length} ${
+        sortedImgs.length === 1 ? 'imagen' : 'imágenes'
+      }`,
+    };
+  }
+
+  // Caso 2: Documento único (.txt, .md, .pdf)
+  const file = files[0];
+  const lowerName = file.name.toLowerCase();
+  const defaultTitle = stripExtension(file.name);
+
+  if (lowerName.endsWith('.pdf') || file.type === 'application/pdf') {
+    const buffer = await file.arrayBuffer();
+    const extracted = extractReadablePdfText(new Uint8Array(buffer));
+    const words = countWords(extracted);
+
+    if (words < 5) {
+      return {
+        project: {
+          t: options?.titleOverride?.trim() || defaultTitle,
+          k: options?.categoryOverride || 'Novela',
+          mode: options?.modeOverride || 'texto',
+          st: 'En progreso',
+          visibility: 'private',
+          s: 'Proyecto creado desde PDF (revisa o pega el texto si el PDF está escaneado o comprimido).',
+          c: [
+            {
+              t: 'Capítulo 1',
+              x: '',
+              s: 'Borrador',
+              mode: options?.modeOverride || 'texto',
+            },
+          ],
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        sourceLabel: `PDF (${file.name})`,
+        warning:
+          'No se pudo extraer texto legible de este PDF (puede ser escaneado o tener compresión/cifrado). Se creó un borrador vacío con su título para que completes el texto.',
+      };
+    }
+
+    const chapters = splitTextIntoChapters(extracted, defaultTitle);
+    const project: Project = {
+      t: options?.titleOverride?.trim() || defaultTitle,
+      k: options?.categoryOverride || 'Novela',
+      mode: options?.modeOverride || 'texto',
+      st: 'En progreso',
+      visibility: 'private',
+      s: `Importado desde ${file.name}.`,
+      c: chapters,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    return {
+      project,
+      sourceLabel: `PDF (${chapters.length} cap.)`,
+    };
+  }
+
+  // .txt, .md u otro archivo de texto plano
+  const text = await readFileAsText(file);
+  const chapters = splitTextIntoChapters(text, defaultTitle);
+  const project: Project = {
+    t: options?.titleOverride?.trim() || defaultTitle,
+    k: options?.categoryOverride || 'Novela',
+    mode: options?.modeOverride || 'texto',
+    st: 'En progreso',
+    visibility: 'private',
+    s: `Importado desde ${file.name}.`,
+    c: chapters,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  return {
+    project,
+    sourceLabel: `${file.name} (${chapters.length} ${
+      chapters.length === 1 ? 'capítulo' : 'capítulos'
+    })`,
+  };
+}

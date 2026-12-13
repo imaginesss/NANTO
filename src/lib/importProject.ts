@@ -36,9 +36,9 @@ function readFileAsText(file: File): Promise<string> {
 
 function compressImageFileToDataUrl(
   file: File,
-  maxDim = 960,
-  quality = 0.75,
-  maxChars = 160000
+  maxDim = 760,
+  quality = 0.65,
+  maxChars = 95000
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -82,9 +82,26 @@ function compressImageFileToDataUrl(
 
         let q = quality;
         let out = canvas.toDataURL('image/jpeg', q);
-        while (out.length > maxChars && q > 0.35) {
-          q -= 0.1;
+        while (out.length > maxChars && q > 0.3) {
+          q -= 0.08;
           out = canvas.toDataURL('image/jpeg', q);
+        }
+
+        // Si aún supera maxChars, reduce un poco más la dimensión del lienzo
+        let scale = 0.85;
+        while (out.length > maxChars && scale >= 0.45) {
+          const w2 = Math.max(1, Math.round(width * scale));
+          const h2 = Math.max(1, Math.round(height * scale));
+          const c2 = document.createElement('canvas');
+          c2.width = w2;
+          c2.height = h2;
+          const ctx2 = c2.getContext('2d');
+          if (!ctx2) break;
+          ctx2.fillStyle = '#ffffff';
+          ctx2.fillRect(0, 0, w2, h2);
+          ctx2.drawImage(img, 0, 0, w2, h2);
+          out = c2.toDataURL('image/jpeg', Math.max(0.35, q));
+          scale -= 0.15;
         }
 
         resolve(out);

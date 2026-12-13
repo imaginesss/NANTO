@@ -1,6 +1,17 @@
-import React, { useState } from 'react';
-import { Moon, Sun, WifiOff } from 'lucide-react';
-import { PWAInstallButton } from './PWAControls';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  Moon,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
+import { OfflineIndicator } from './PWAControls';
 
 interface AuthGateProps {
   authReady: boolean;
@@ -11,9 +22,26 @@ interface AuthGateProps {
   localWorksCount: number;
   onToggleTheme: () => void;
   onSignIn: () => void;
-  onEmailSignIn: (email: string, password: string, isRegister: boolean) => void;
+  onEmailSignIn: (
+    email: string,
+    password: string,
+    isRegister: boolean
+  ) => void;
   onResetPassword: (email: string) => void;
+}
 
+function getPasswordStrength(password: string): {
+  level: 0 | 1 | 2 | 3;
+  label: string;
+} {
+  if (!password) return { level: 0, label: '' };
+  let score = 0;
+  if (password.length >= 6) score++;
+  if (password.length >= 10) score++;
+  if (/[A-Z]/.test(password) && /[0-9]/.test(password)) score++;
+  if (score <= 1) return { level: 1, label: 'Básica' };
+  if (score === 2) return { level: 2, label: 'Buena' };
+  return { level: 3, label: 'Fuerte' };
 }
 
 export const AuthGate: React.FC<AuthGateProps> = ({
@@ -23,181 +51,354 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   isOnline,
   theme,
   localWorksCount,
-  onEmailSignIn,
   onToggleTheme,
-  onSignIn,
+  onEmailSignIn,
   onResetPassword,
 }) => {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isRegister, setIsRegister] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [localValidationError, setLocalValidationError] = useState<
+    string | null
+  >(null);
+
+  const isRegister = mode === 'register';
+  const strength = useMemo(() => getPasswordStrength(password), [password]);
+
+  const switchMode = (nextMode: 'login' | 'register') => {
+    setMode(nextMode);
+    setLocalValidationError(null);
+    setConfirmPassword('');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalValidationError(null);
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setLocalValidationError('Escribe tu correo electrónico.');
+      return;
+    }
+    if (!password) {
+      setLocalValidationError('Escribe tu contraseña.');
+      return;
+    }
+    if (isRegister && password.length < 6) {
+      setLocalValidationError(
+        'La contraseña debe tener al menos 6 caracteres.'
+      );
+      return;
+    }
+    if (isRegister && confirmPassword && password !== confirmPassword) {
+      setLocalValidationError('Las contraseñas no coinciden.');
+      return;
+    }
+
+    onEmailSignIn(cleanEmail, password, isRegister);
+  };
+
+  const visibleMessage = localValidationError || authError;
+  const isInfoNotice =
+    !localValidationError &&
+    Boolean(
+      authError &&
+        (authError.toLowerCase().includes('enlace') ||
+          authError.toLowerCase().includes('enviamos'))
+    );
 
   return (
-    <div className="min-h-screen flex flex-col bg-light-background dark:bg-black text-light-on-surface dark:text-dark-on-surface">
-      {/* Cabecera minimalista */}
-      <header className="h-16 px-5 sm:px-8 flex items-center justify-between">
+    <div className="min-h-screen w-full flex flex-col bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface transition-colors">
+      <OfflineIndicator isOnline={isOnline} />
+
+      {/* Barra superior minimalista */}
+      <header className="w-full max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img
             src={`${import.meta.env.BASE_URL}nanto-logo.png`}
             alt="Logo de NANTO"
-            className="w-auto h-12 rounded object-contain"
+            className="w-auto h-9 rounded object-contain"
           />
-          <span className="font-headline text-lg font-semibold tracking-tight">
-            Nanto
-          </span>
+          <div className="flex items-baseline gap-2">
+            <span className="font-headline text-lg font-semibold tracking-tight">
+              NANTO
+            </span>
+            <span className="hidden sm:inline text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              ESTUDIO
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <PWAInstallButton />
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={
-              theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'
-            }
-            className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
-          >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4" />
-            ) : (
-              <Moon className="w-4 h-4" />
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label="Cambiar tema"
+          className="h-9 px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-medium border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low hover:border-accent-gold transition-colors"
+        >
+          {theme === 'dark' ? (
+            <>
+              <Sun className="w-3.5 h-3.5 text-accent-gold" />
+              <span className="hidden sm:inline">Claro</span>
+            </>
+          ) : (
+            <>
+              <Moon className="w-3.5 h-3.5 text-accent-gold" />
+              <span className="hidden sm:inline">Oscuro</span>
+            </>
+          )}
+        </button>
       </header>
 
-      {/* Centro */}
-      <main className="flex-1 flex items-center justify-center px-5 pb-14">
-        {!authReady ? (
-          <div className="flex flex-col items-center gap-4 text-center">
-            <img
-              src={`${import.meta.env.BASE_URL}nanto-logo.png`}
-              alt="Logo de NANTO"
-              className="w-auto h-16 rounded-lg object-contain opacity-90"
-            />
-            <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Verificando tu sesión…
+      {/* Tarjeta principal centrada */}
+      <main className="flex-1 flex items-center justify-center px-4 py-6 sm:py-10">
+        <div className="w-full max-w-[420px] rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 sm:p-8 shadow-md flex flex-col gap-6">
+          {/* Cabecera */}
+          <div className="flex flex-col items-center text-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium bg-accent-gold/15 text-accent-gold border border-accent-gold/25">
+              <Sparkles className="w-3 h-3" />
+              {isRegister ? 'Crear espacio de escritura' : 'Acceso a tu estudio'}
+            </span>
+
+            <h1 className="font-headline text-2xl sm:text-3xl font-medium tracking-tight">
+              {isRegister ? 'Crea tu cuenta' : 'Inicia sesión'}
+            </h1>
+
+            <p className="text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-xs leading-relaxed">
+              {isRegister
+                ? 'Empieza con tu correo y contraseña; tus borradores se guardan automáticamente.'
+                : 'Ingresa con tu correo y contraseña para retomar tus historias.'}
             </p>
           </div>
-        ) : (
-          <section className="w-full max-w-sm rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-7 sm:p-8 flex flex-col items-center text-center gap-6">
-            <img
-              src={`${import.meta.env.BASE_URL}nanto-logo.png`}
-              alt="Logo de NANTO"
-              className="w-auto h-20 rounded-xl object-contain"
-            />
 
-            <div className="flex flex-col gap-2">
-              <h1 className="font-headline text-3xl sm:text-4xl font-medium tracking-tight">
-                Bienvenido a NANTO
-              </h1>
-              <p className="text-sm leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Inicia sesión para abrir tu biblioteca, editor, personajes,
-                universos y cronologías sincronizados en la nube.
-              </p>
-            </div>
+          {/* Selector de pestañas */}
+          <div
+            role="tablist"
+            aria-label="Modo de acceso"
+            className="grid grid-cols-2 p-1 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/70 dark:border-dark-outline-variant/70"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isRegister}
+              disabled={authBusy}
+              onClick={() => switchMode('login')}
+              className={`h-9 rounded-full text-xs font-semibold transition-all ${
+                !isRegister
+                  ? 'bg-accent-gold text-light-on-primary-container shadow-xs'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+              }`}
+            >
+              Iniciar sesión
+            </button>
 
-            {!isOnline && (
-              <div
-                role="status"
-                className="w-full rounded-lg border border-accent-gold/40 bg-accent-gold/10 px-3.5 py-2.5 text-xs flex items-center justify-center gap-2 text-light-on-surface dark:text-dark-on-surface"
-              >
-                <WifiOff className="w-3.5 h-3.5 text-accent-gold shrink-0" />
-                <span>
-                  Necesitas conexión a internet para iniciar sesión por primera
-                  vez.
-                </span>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isRegister}
+              disabled={authBusy}
+              onClick={() => switchMode('register')}
+              className={`h-9 rounded-full text-xs font-semibold transition-all ${
+                isRegister
+                  ? 'bg-accent-gold text-light-on-primary-container shadow-xs'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+              }`}
+            >
+              Crear cuenta
+            </button>
+          </div>
+
+          {/* Formulario Correo + Contraseña */}
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-light-on-surface dark:text-dark-on-surface">
+                Correo electrónico
+              </span>
+              <div className="relative flex items-center">
+                <Mail className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3.5 pointer-events-none" />
+                <input
+                  type="email"
+                  autoComplete="email"
+                  required
+                  disabled={authBusy || !authReady}
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (localValidationError) setLocalValidationError(null);
+                  }}
+                  placeholder="tucorreo@ejemplo.com"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 text-sm placeholder:text-light-on-surface-variant/50 dark:placeholder:text-dark-on-surface-variant/50 focus:outline-none focus:border-accent-gold focus:ring-2 focus:ring-accent-gold/20 transition-all"
+                />
               </div>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-light-on-surface dark:text-dark-on-surface">
+                  Contraseña
+                </span>
+                {!isRegister && (
+                  <button
+                    type="button"
+                    disabled={authBusy || !isOnline}
+                    onClick={() => {
+                      setLocalValidationError(null);
+                      onResetPassword(email);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-gold hover:underline disabled:opacity-50"
+                  >
+                    <KeyRound className="w-3 h-3" />
+                    Recuperar acceso
+                  </button>
+                )}
+              </div>
+
+              <div className="relative flex items-center">
+                <Lock className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3.5 pointer-events-none" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
+                  required
+                  disabled={authBusy || !authReady}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (localValidationError) setLocalValidationError(null);
+                  }}
+                  placeholder={
+                    isRegister
+                      ? 'Crea una contraseña (mín. 6 caracteres)'
+                      : 'Escribe tu contraseña'
+                  }
+                  className="w-full h-11 pl-10 pr-11 rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 text-sm placeholder:text-light-on-surface-variant/50 dark:placeholder:text-dark-on-surface-variant/50 focus:outline-none focus:border-accent-gold focus:ring-2 focus:ring-accent-gold/20 transition-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={
+                    showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'
+                  }
+                  className="w-8 h-8 rounded-full inline-flex items-center justify-center absolute right-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+
+              {/* Barra sutil de nivel de contraseña solo en registro */}
+              {isRegister && password.length > 0 && (
+                <div className="mt-1 flex flex-col gap-1">
+                  <div className="grid grid-cols-3 gap-1.5 h-1.5">
+                    {[1, 2, 3].map((segment) => (
+                      <span
+                        key={segment}
+                        className={`rounded-full transition-colors ${
+                          strength.level >= segment
+                            ? strength.level === 1
+                              ? 'bg-amber-500'
+                              : strength.level === 2
+                                ? 'bg-accent-gold'
+                                : 'bg-emerald-500'
+                            : 'bg-light-outline-variant/40 dark:bg-dark-outline-variant/40'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Seguridad: <strong className="font-medium">{strength.label}</strong>
+                  </span>
+                </div>
+              )}
+            </label>
+
+            {isRegister && (
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-light-on-surface dark:text-dark-on-surface">
+                  Confirmar contraseña
+                </span>
+                <div className="relative flex items-center">
+                  <Lock className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3.5 pointer-events-none" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    disabled={authBusy || !authReady}
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (localValidationError) setLocalValidationError(null);
+                    }}
+                    placeholder="Repite tu contraseña"
+                    className="w-full h-11 pl-10 pr-3.5 rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 text-sm placeholder:text-light-on-surface-variant/50 dark:placeholder:text-dark-on-surface-variant/50 focus:outline-none focus:border-accent-gold focus:ring-2 focus:ring-accent-gold/20 transition-all"
+                  />
+                </div>
+              </label>
             )}
 
-            {authError && (
+            {visibleMessage && (
               <div
                 role="alert"
-                className="w-full rounded-lg border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-light-on-surface dark:text-dark-on-surface"
+                className={`rounded-2xl px-3.5 py-2.5 text-xs flex items-start gap-2 border ${
+                  isInfoNotice
+                    ? 'border-accent-gold/50 bg-accent-gold/10 text-light-on-surface dark:text-dark-on-surface'
+                    : 'border-red-500/40 bg-red-500/10 text-light-on-surface dark:text-dark-on-surface'
+                }`}
               >
-                {authError}
+                {isInfoNotice && (
+                  <CheckCircle2 className="w-4 h-4 text-accent-gold shrink-0 mt-0.5" />
+                )}
+                <span>{visibleMessage}</span>
               </div>
             )}
 
             <button
-              type="button"
-              disabled={authBusy || !isOnline}
-              onClick={onSignIn}
-              className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-accent-gold text-light-on-primary-container font-medium text-sm py-3 px-5 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-gold disabled:opacity-50"
+              type="submit"
+              disabled={authBusy || !authReady || !isOnline}
+              className="mt-1 h-11 w-full rounded-full bg-accent-gold text-light-on-primary-container text-sm font-semibold inline-flex items-center justify-center gap-2 hover:brightness-105 active:scale-[0.99] disabled:opacity-50 disabled:active:scale-100 transition-all shadow-xs"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="w-4 h-4 shrink-0"
-                fill="currentColor"
-              >
-                <path d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.24-.92 2.29-1.97 2.99v2.48h3.18c1.86-1.71 2.94-4.24 2.94-7.24 0-.42-.04-.82-.12-1.21h-.12z" />
-                <path d="M12.17 22c2.65 0 4.88-.88 6.5-2.38l-3.18-2.48c-.88.59-2 .94-3.32.94-2.55 0-4.72-1.72-5.49-4.04H3.39v2.56A9.82 9.82 0 0 0 12.17 22z" />
-                <path d="M6.68 14.04a5.9 5.9 0 0 1 0-3.78V7.7H3.39a9.82 9.82 0 0 0 0 8.9l3.29-2.56z" />
-                <path d="M12.17 6.22c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 3.28 14.82 2.3 12.17 2.3a9.82 9.82 0 0 0-8.78 5.4l3.29 2.56c.77-2.32 2.94-4.04 5.49-4.04z" />
-              </svg>
               <span>
-                {authBusy ? 'Conectando…' : 'Continuar con Google'}
+                {!authReady
+                  ? 'Verificando sesión…'
+                  : authBusy
+                    ? isRegister
+                      ? 'Creando cuenta…'
+                      : 'Iniciando sesión…'
+                    : isRegister
+                      ? 'Crear cuenta'
+                      : 'Iniciar sesión'}
               </span>
+              {!authBusy && <ArrowRight className="w-4 h-4" />}
             </button>
-<form
-  onSubmit={(e) => {
-    e.preventDefault();
-    onEmailSignIn(email.trim(), password, isRegister);
-  }}
-  className="mt-4 space-y-2.5 text-left"
->
-  <input
-    type="email"
-    required
-    value={email}
-    onChange={(e) => setEmail(e.target.value)}
-    placeholder="Correo electrónico"
-    className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none"
-  />
-  <input
-    type="password"
-    required
-    minLength={6}
-    value={password}
-    onChange={(e) => setPassword(e.target.value)}
-    placeholder="Contraseña (mín. 6 caracteres)"
-    className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none"
-  />
-  <button
-    type="submit"
-    disabled={authBusy || !isOnline}
-    className="w-full rounded-lg bg-white/15 py-2 text-sm font-medium text-white disabled:opacity-50"
-    >
-    {isRegister ? 'Crear cuenta con correo' : 'Entrar con correo'}
-  </button>
-  <button
-  type="button"
-  onClick={() => onResetPassword(email)}
-  className="w-full text-center text-xs text-white/60 underline"
-  >
-  ¿Entraste con Google antes o olvidaste tu clave? Crear/restablecer contraseña
-</button>
-      <button
-        type="button"
-        onClick={() => setIsRegister((prev) => !prev)}
-        className="w-full text-center text-xs text-white/70 underline"
-      >
-        {isRegister
-          ? '¿Ya tienes cuenta? Inicia sesión'
-          : '¿No tienes cuenta? Regístrate con correo'}
-      </button>
+          </form>
 
-</form>
-            <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
-              {localWorksCount > 0
-                ? `Conservas ${localWorksCount} ${
-                    localWorksCount === 1 ? 'obra local' : 'obras locales'
-                  } en este dispositivo; podrás subirlas al entrar.`
-                : 'Una vez iniciada tu sesión, podrás seguir escribiendo incluso sin conexión.'}
+          {/* Pie */}
+          <div className="pt-3 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex flex-col gap-2 text-center text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {localWorksCount > 0 && (
+              <div className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/50 dark:border-dark-outline-variant/50 font-mono text-[11px] tabular-nums">
+                <span>
+                  {localWorksCount}{' '}
+                  {localWorksCount === 1 ? 'obra local' : 'obras locales'} listas
+                  para sincronizar
+                </span>
+              </div>
+            )}
+
+            <p>
+              {isRegister ? '¿Ya tienes una cuenta?' : '¿Aún no tienes cuenta?'}{' '}
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => switchMode(isRegister ? 'login' : 'register')}
+                className="font-semibold text-accent-gold hover:underline"
+              >
+                {isRegister ? 'Inicia sesión' : 'Crear una aquí'}
+              </button>
             </p>
-          </section>
-        )}
+          </div>
+        </div>
       </main>
     </div>
   );

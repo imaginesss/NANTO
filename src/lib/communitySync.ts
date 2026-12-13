@@ -722,10 +722,10 @@ function sanitizeBlocksForPub(
   rawBlocks: ChapterBlock[],
   includeImages: boolean
 ): ChapterBlock[] {
-  let imgBudget = 580000;
+  let imgBudget = 820000;
   return rawBlocks.slice(0, 120).map((b) => {
     let safeImg: string | undefined;
-    if (includeImages && b.img && b.img.length <= 150000) {
+    if (includeImages && b.img && b.img.length <= 260000) {
       if (imgBudget - b.img.length >= 0) {
         safeImg = b.img;
         imgBudget -= b.img.length;

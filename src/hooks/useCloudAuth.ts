@@ -41,6 +41,7 @@ function hasMeaningfulContent(data: NantoData): boolean {
     data.x.planificacion.length > 0
   );
 }
+
 function formatFirebaseError(err: unknown, fallback: string): string {
   console.error('[NANTO Cloud Error]', err);
   if (typeof err === 'object' && err !== null) {
@@ -53,6 +54,7 @@ function formatFirebaseError(err: unknown, fallback: string): string {
   }
   return fallback;
 }
+
 export interface PendingMigration {
   localWorks: number;
   cloudWorks: number;
@@ -86,6 +88,7 @@ export function useCloudAuth(params: {
   const dataRef = useRef<NantoData>(data);
   const replaceRef = useRef(onReplaceLocalData);
   const syncingRef = useRef(false);
+  const queuedSyncRef = useRef(false);
   const skipNextAutoSyncRef = useRef(false);
 
   dataRef.current = data;
@@ -98,9 +101,9 @@ export function useCloudAuth(params: {
       case 'loading':
         return 'Cargando nube…';
       case 'syncing':
-        return 'Sincronizando…';
+        return 'Guardando en la nube…';
       case 'synced':
-        return 'Sincronizado en la nube';
+        return 'Guardado en la nube';
       case 'quota':
         return 'Cuota nube alcanzada (local)';
       case 'error':
@@ -118,7 +121,10 @@ export function useCloudAuth(params: {
         setSyncState('offline');
         return;
       }
-      if (syncingRef.current) return;
+      if (syncingRef.current) {
+        queuedSyncRef.current = true;
+        return;
+      }
 
       syncingRef.current = true;
       setSyncState('syncing');
@@ -135,7 +141,8 @@ export function useCloudAuth(params: {
         });
         const now = new Date();
         setLastSyncedAt(now);
-            } catch (err) {
+        setSyncState('synced');
+      } catch (err) {
         if (isQuotaExceededError(err)) {
           setSyncState('quota');
           setAuthError(
@@ -149,13 +156,18 @@ export function useCloudAuth(params: {
               'No se pudo sincronizar con la nube. Tus cambios locales siguen intactos.'
             )
           );
-        } 
+        }
       } finally {
         syncingRef.current = false;
+        if (queuedSyncRef.current) {
+          queuedSyncRef.current = false;
+          void runSyncNow(targetUser, false);
+        }
       }
     },
     [user]
   );
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
@@ -188,7 +200,6 @@ export function useCloudAuth(params: {
           loaded.hasCloudData && hasMeaningfulContent(loaded.data);
 
         if (!loaded.hasCloudData) {
-          // Cuenta nueva en Firestore: ofrecer subir datos locales o inicializar perfil
           if (localHasData) {
             setPendingMigration({
               localWorks: dataRef.current.p.length,
@@ -198,7 +209,6 @@ export function useCloudAuth(params: {
             setAutoSyncEnabled(false);
             setSyncState('local');
           } else {
-            // Prefill perfil con nombre/foto de Google si está vacío
             const current = dataRef.current;
             if (!current.profile?.name && nextUser.displayName) {
               skipNextAutoSyncRef.current = true;
@@ -216,14 +226,12 @@ export function useCloudAuth(params: {
             await runSyncNow(nextUser, true);
           }
         } else if (cloudHasData && !localHasData) {
-          // Cargar directamente desde la nube
           skipNextAutoSyncRef.current = true;
           replaceRef.current(loaded.data);
           setAutoSyncEnabled(true);
           setSyncState('synced');
           setLastSyncedAt(new Date());
         } else if (cloudHasData && localHasData) {
-          // Ambos tienen contenido: pedir decisión al escritor sin sobreescribir
           setPendingMigration({
             localWorks: dataRef.current.p.length,
             cloudWorks: loaded.data.p.length,
@@ -232,7 +240,6 @@ export function useCloudAuth(params: {
           setAutoSyncEnabled(false);
           setSyncState('synced');
         } else {
-          // Hay doc de cuenta en la nube pero sin obras; si hay locales, ofrecer subir
           if (localHasData) {
             setPendingMigration({
               localWorks: dataRef.current.p.length,
@@ -267,7 +274,7 @@ export function useCloudAuth(params: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sincronización automática con debounce (2.5s) y omitiendo cambios sin efecto
+  // Guardado automático continuo en la nube (privado y público) con debounce corto
   useEffect(() => {
     if (!user || !autoSyncEnabled || pendingMigration) return;
     if (skipNextAutoSyncRef.current) {
@@ -281,12 +288,12 @@ export function useCloudAuth(params: {
 
     const timer = window.setTimeout(() => {
       void runSyncNow(user, false);
-    }, 2500);
+    }, 900);
 
     return () => window.clearTimeout(timer);
   }, [data, user, autoSyncEnabled, pendingMigration, isOnline, runSyncNow]);
 
-  // Re-sincronizar suavemente al recuperar conexión
+  // Re-sincronizar al recuperar conexión
   useEffect(() => {
     if (isOnline && user && autoSyncEnabled && syncState === 'offline') {
       void runSyncNow(user, false);
@@ -316,6 +323,7 @@ export function useCloudAuth(params: {
       setAuthBusy(false);
     }
   }, []);
+
   const signInWithEmail = useCallback(
     async (email: string, password: string, isRegister: boolean) => {
       setAuthBusy(true);
@@ -352,6 +360,7 @@ export function useCloudAuth(params: {
     },
     []
   );
+
   const signOutUser = useCallback(async () => {
     setAuthBusy(true);
     setAuthError(null);
@@ -410,22 +419,26 @@ export function useCloudAuth(params: {
     },
     [user, runSyncNow]
   );
-const resetPassword = useCallback(async (email: string) => {
-  if (!email.trim()) {
-    setAuthError('Escribe tu correo arriba primero.');
-    return;
-  }
-  setAuthBusy(true);
-  setAuthError(null);
-  try {
-    await sendPasswordResetEmail(auth, email.trim());
-    setAuthError('Te enviamos un enlace a tu correo para crear o cambiar tu contraseña.');
-  } catch {
-    setAuthError('No se pudo enviar el correo de recuperación.');
-  } finally {
-    setAuthBusy(false);
-  }
-}, []);
+
+  const resetPassword = useCallback(async (email: string) => {
+    if (!email.trim()) {
+      setAuthError('Escribe tu correo arriba primero.');
+      return;
+    }
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setAuthError(
+        'Te enviamos un enlace a tu correo para crear o cambiar tu contraseña.'
+      );
+    } catch {
+      setAuthError('No se pudo enviar el correo de recuperación.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
   return {
     user,
     authReady,
@@ -445,6 +458,4 @@ const resetPassword = useCallback(async (email: string) => {
     useCloudSnapshot,
     toggleArchiveStatus,
   };
-  
-
 }

@@ -573,6 +573,7 @@ export async function toggleFollowUser(
   });
   return true;
 }
+
 /* ==================== PUBLICACIONES (COMUNIDAD) ==================== */
 
 function hydratePubWithProfiles(
@@ -1078,6 +1079,7 @@ export async function toggleSavePublication(
   );
   return true;
 }
+
 /* ==================== RETO DIARIO Y VOTACIÓN ==================== */
 
 export async function listChallengeEntries(
@@ -1720,4 +1722,3 @@ export async function deleteDirectMessage(
 ): Promise<void> {
   await deleteDoc(doc(db, `directChats/${chatId}/messages`, msgId));
 }
-

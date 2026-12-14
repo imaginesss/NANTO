@@ -1,15 +1,20 @@
 import React, { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { AdMob, RewardAdOptions } from '@capacitor-community/admob';
 import {
   Archive,
   BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Cloud,
   Contrast,
   Download,
+  Heart,
   LogIn,
   LogOut,
   Moon,
+  PlayCircle,
   RefreshCw,
   RotateCcw,
   Sun,
@@ -31,6 +36,10 @@ import {
 import { FIREBASE_UPGRADE_URL } from '../../lib/firebase';
 import { PaletteId, ThemeModePreference } from '../../App';
 import { ReviewReadOnlyView } from './EditorSubViews';
+
+const TEST_REWARDED_AD_ID = 'ca-app-pub-3940256099942544/5224354917';
+const REAL_REWARDED_AD_ID = 'ca-app-pub-6684883561544643/7346660362';
+const USE_TEST_SUPPORT_ADS = true; // Cámbialo a false cuando lances la versión final
 
 export interface CloudUIProps {
   isSignedIn: boolean;
@@ -667,6 +676,9 @@ export const SettingsSection: React.FC<{
   onResetAll,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [loadingAd, setLoadingAd] = useState(false);
+  const [thankedAd, setThankedAd] = useState(false);
+  const [adStatusMsg, setAdStatusMsg] = useState<string | null>(null);
 
   const currentPaletteIdx = PALETTES.findIndex((p) => p.id === palette);
   const currentPaletteMeta = PALETTES[currentPaletteIdx] || PALETTES[0];
@@ -675,6 +687,40 @@ export const SettingsSection: React.FC<{
     const nextIdx =
       (currentPaletteIdx + dir + PALETTES.length) % PALETTES.length;
     onChangePalette(PALETTES[nextIdx].id);
+  };
+
+  const handleWatchSupportAd = async () => {
+    setAdStatusMsg(null);
+    setThankedAd(false);
+
+    if (!Capacitor.isNativePlatform()) {
+      setAdStatusMsg('Disponible al abrir NANTO desde el APK de Android.');
+      return;
+    }
+
+    setLoadingAd(true);
+    try {
+      await AdMob.initialize({
+        initializeForTesting: USE_TEST_SUPPORT_ADS,
+      });
+
+      const options: RewardAdOptions = {
+        adId: USE_TEST_SUPPORT_ADS ? TEST_REWARDED_AD_ID : REAL_REWARDED_AD_ID,
+        isTesting: USE_TEST_SUPPORT_ADS,
+      };
+
+      await AdMob.prepareRewardVideoAd(options);
+      const rewardItem = await AdMob.showRewardVideoAd();
+
+      if (rewardItem) {
+        setThankedAd(true);
+        setAdStatusMsg('¡Gracias por apoyar a NANTO!');
+      }
+    } catch {
+      setAdStatusMsg('No se pudo cargar el anuncio ahora. Intenta de nuevo.');
+    } finally {
+      setLoadingAd(false);
+    }
   };
 
   const handleDownloadJson = () => {
@@ -980,6 +1026,40 @@ export const SettingsSection: React.FC<{
             </button>
           )}
         </div>
+      </section>
+
+      {/* Apoyo opcional mediante anuncio recompensado (AdMob) */}
+      <section className="rounded-3xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant/60 p-5 sm:p-6 flex flex-col gap-2.5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-title text-base font-semibold flex items-center gap-2">
+              <Heart className="w-4 h-4 text-accent-gold shrink-0" />
+              Apoyar a NANTO
+            </h2>
+            <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+              Si quieres colaborar con el proyecto de forma voluntaria, mira un
+              anuncio corto.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingAd}
+            onClick={handleWatchSupportAd}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium shrink-0 disabled:opacity-50 transition-opacity"
+          >
+            <PlayCircle className="w-3.5 h-3.5" />
+            {loadingAd ? 'Cargando...' : 'Ver anuncio'}
+          </button>
+        </div>
+
+        {adStatusMsg && (
+          <p className="flex items-center gap-1.5 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant pt-0.5">
+            {thankedAd && (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            )}
+            <span>{adStatusMsg}</span>
+          </p>
+        )}
       </section>
 
       {/* Zona de reinicio local */}

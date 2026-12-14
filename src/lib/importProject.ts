@@ -1,11 +1,5 @@
-import * as pdfjsLib from 'pdfjs-dist';
 import { Chapter, ChapterBlock, Project, WritingMode } from '../types/nanto';
 import { countWords } from './nantoUtils';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString();
 
 export interface ImportedProjectPreview {
   project: Project;
@@ -18,6 +12,71 @@ export interface ImportedChapterContent {
   blocksToAppend: ChapterBlock[];
   sourceLabel: string;
   warning?: string;
+}
+
+interface PdfJsViewport {
+  width: number;
+  height: number;
+}
+
+interface PdfJsPage {
+  getViewport: (params: { scale: number }) => PdfJsViewport;
+  getTextContent: () => Promise<{ items: Array<{ str?: string }> }>;
+  render: (params: {
+    canvasContext: CanvasRenderingContext2D;
+    viewport: PdfJsViewport;
+  }) => { promise: Promise<void> };
+  cleanup: () => void;
+}
+
+interface PdfJsDocument {
+  numPages: number;
+  getPage: (pageNumber: number) => Promise<PdfJsPage>;
+  destroy: () => Promise<void>;
+}
+
+interface PdfJsGlobal {
+  GlobalWorkerOptions: { workerSrc: string };
+  getDocument: (params: { data: ArrayBuffer | Uint8Array }) => {
+    promise: Promise<PdfJsDocument>;
+  };
+}
+
+const PDFJS_VERSION = '4.10.38';
+const PDFJS_CDN_URL = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.min.mjs`;
+const PDFJS_WORKER_URL = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.worker.min.mjs`;
+
+let pdfJsPromise: Promise<PdfJsGlobal> | null = null;
+
+function loadPdfJsFromCdn(): Promise<PdfJsGlobal> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('PDF solo disponible en navegador.'));
+  }
+
+  const existing = (window as unknown as { pdfjsLib?: PdfJsGlobal }).pdfjsLib;
+  if (existing?.getDocument) {
+    existing.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+    return Promise.resolve(existing);
+  }
+
+  if (!pdfJsPromise) {
+    pdfJsPromise = import(/* @vite-ignore */ PDFJS_CDN_URL)
+      .then((mod) => {
+        const lib = (mod?.default ?? mod) as PdfJsGlobal;
+        if (!lib?.getDocument) {
+          throw new Error('No se pudo inicializar pdf.js desde CDN.');
+        }
+        lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+        (window as unknown as { pdfjsLib?: PdfJsGlobal }).pdfjsLib = lib;
+        return lib;
+      })
+      .catch((err) => {
+        pdfJsPromise = null;
+        throw err;
+      });
+  }
+
+  return pdfJsPromise;
 }
 
 function isIllustratedMode(mode?: WritingMode | string): boolean {
@@ -164,9 +223,10 @@ function sanitizeExtractedText(raw: string): string {
     .trim();
 }
 
-async function extractTextFromPdfWithPdfJs(file: File): Promise<string> {
+async function extractTextFromPdf(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const pdfjs = await loadPdfJsFromCdn();
+  const pdf = await pdfjs.getDocument({ data: buffer }).promise;
   const pageTexts: string[] = [];
 
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
@@ -199,7 +259,8 @@ async function renderPdfToImageDataUrls(
   quality = 0.68
 ): Promise<string[]> {
   const buffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const pdfjs = await loadPdfJsFromCdn();
+  const pdf = await pdfjs.getDocument({ data: buffer }).promise;
   const images: string[] = [];
 
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
@@ -410,7 +471,7 @@ export async function importFilesToProject(
       };
     }
 
-    const extracted = await extractTextFromPdfWithPdfJs(file);
+    const extracted = await extractTextFromPdf(file);
     const words = countWords(extracted);
 
     if (words < 5) {
@@ -538,7 +599,7 @@ export async function importFilesIntoChapterContent(
       };
     }
 
-    const extracted = await extractTextFromPdfWithPdfJs(file);
+    const extracted = await extractTextFromPdf(file);
     if (countWords(extracted) < 5) {
       return {
         textToAppend: '',

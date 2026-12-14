@@ -28,7 +28,7 @@ jobs:
       - name: Instalar dependencias
         run: |
           npm ci || npm install
-          npm install @capacitor/core@8 @capacitor/android@8
+          npm install @capacitor/core@8 @capacitor/android@8 @capacitor-community/admob@8
           npm install -D @capacitor/cli@8 @capacitor/assets
 
       - name: Configurar Capacitor
@@ -48,6 +48,24 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+
+      - name: Configurar AdMob App ID en AndroidManifest
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          APP_ID="ca-app-pub-6684883561544643~9676796882"
+          if [ -f "$MANIFEST" ]; then
+            if ! grep -q "com.google.android.gms.ads.APPLICATION_ID" "$MANIFEST"; then
+              node -e '
+                const fs = require("fs");
+                const path = process.argv[1];
+                const appId = process.argv[2];
+                let xml = fs.readFileSync(path, "utf8");
+                const meta = `\n    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${appId}" />`;
+                xml = xml.replace(/<\/application>/i, `${meta}\n  </application>`);
+                fs.writeFileSync(path, xml, "utf8");
+              ' "$MANIFEST" "$APP_ID"
+            fi
+          fi
 
       - name: Preparar y aplicar icono de NANTO
         run: |

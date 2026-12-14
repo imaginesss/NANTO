@@ -1,5 +1,11 @@
+import * as pdfjsLib from 'pdfjs-dist';
 import { Chapter, ChapterBlock, Project, WritingMode } from '../types/nanto';
 import { countWords } from './nantoUtils';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url
+).toString();
 
 export interface ImportedProjectPreview {
   project: Project;
@@ -12,6 +18,10 @@ export interface ImportedChapterContent {
   blocksToAppend: ChapterBlock[];
   sourceLabel: string;
   warning?: string;
+}
+
+function isIllustratedMode(mode?: WritingMode | string): boolean {
+  return mode === 'manhwa_imagen' || mode === 'manhwa_ilustrado';
 }
 
 function stripExtension(filename: string): string {
@@ -32,6 +42,42 @@ function readFileAsText(file: File): Promise<string> {
       reject(new Error('No se pudo leer el archivo de texto.'));
     reader.readAsText(file, 'utf-8');
   });
+}
+
+function compressCanvasToDataUrl(
+  sourceCanvas: HTMLCanvasElement,
+  initialWidth: number,
+  initialHeight: number,
+  initialQuality = 0.68,
+  maxChars = 95000
+): string {
+  let q = initialQuality;
+  let out = sourceCanvas.toDataURL('image/jpeg', q);
+
+  while (out.length > maxChars && q > 0.32) {
+    q -= 0.08;
+    out = sourceCanvas.toDataURL('image/jpeg', q);
+  }
+
+  let scale = 0.85;
+  while (out.length > maxChars && scale >= 0.45) {
+    const w2 = Math.max(1, Math.round(initialWidth * scale));
+    const h2 = Math.max(1, Math.round(initialHeight * scale));
+    const c2 = document.createElement('canvas');
+    c2.width = w2;
+    c2.height = h2;
+    const ctx2 = c2.getContext('2d');
+    if (!ctx2) break;
+    ctx2.fillStyle = '#ffffff';
+    ctx2.fillRect(0, 0, w2, h2);
+    ctx2.drawImage(sourceCanvas, 0, 0, w2, h2);
+    out = c2.toDataURL('image/jpeg', Math.max(0.35, q));
+    c2.width = 0;
+    c2.height = 0;
+    scale -= 0.15;
+  }
+
+  return out;
 }
 
 function compressImageFileToDataUrl(
@@ -80,36 +126,128 @@ function compressImageFileToDataUrl(
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-        let q = quality;
-        let out = canvas.toDataURL('image/jpeg', q);
-        while (out.length > maxChars && q > 0.3) {
-          q -= 0.08;
-          out = canvas.toDataURL('image/jpeg', q);
-        }
+        const out = compressCanvasToDataUrl(
+          canvas,
+          canvas.width,
+          canvas.height,
+          quality,
+          maxChars
+        );
 
-        // Si aún supera maxChars, reduce un poco más la dimensión del lienzo
-        let scale = 0.85;
-        while (out.length > maxChars && scale >= 0.45) {
-          const w2 = Math.max(1, Math.round(width * scale));
-          const h2 = Math.max(1, Math.round(height * scale));
-          const c2 = document.createElement('canvas');
-          c2.width = w2;
-          c2.height = h2;
-          const ctx2 = c2.getContext('2d');
-          if (!ctx2) break;
-          ctx2.fillStyle = '#ffffff';
-          ctx2.fillRect(0, 0, w2, h2);
-          ctx2.drawImage(img, 0, 0, w2, h2);
-          out = c2.toDataURL('image/jpeg', Math.max(0.35, q));
-          scale -= 0.15;
-        }
-
+        canvas.width = 0;
+        canvas.height = 0;
         resolve(out);
       };
       img.src = rawUrl;
     };
     reader.readAsDataURL(file);
   });
+}
+
+function isReadableText(text: string): boolean {
+  const cleaned = text.trim();
+  if (cleaned.length < 15) return false;
+
+  const printableMatches = cleaned.match(
+    /[a-zA-Z0-9áéíóúÁÉÍÓÚñÑüÜ¿?¡!.,;:"'()\-—\s]/g
+  );
+  const printableCount = printableMatches ? printableMatches.length : 0;
+  return printableCount / cleaned.length >= 0.78;
+}
+
+function sanitizeExtractedText(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001F\u007F-\u009F\uFFFD]/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .normalize('NFC')
+    .trim();
+}
+
+async function extractTextFromPdfWithPdfJs(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const pageTexts: string[] = [];
+
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+    try {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+
+      const rawPageText = content.items
+        .map((item) => ('str' in item ? String(item.str) : ''))
+        .join(' ');
+
+      const cleaned = sanitizeExtractedText(rawPageText);
+      if (isReadableText(cleaned)) {
+        pageTexts.push(cleaned);
+      }
+
+      page.cleanup();
+    } catch {
+      continue;
+    }
+  }
+
+  await pdf.destroy();
+  return pageTexts.join('\n\n').trim();
+}
+
+async function renderPdfToImageDataUrls(
+  file: File,
+  maxDim = 760,
+  quality = 0.68
+): Promise<string[]> {
+  const buffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const images: string[] = [];
+
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    try {
+      const page = await pdf.getPage(pageNumber);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const largestSide = Math.max(baseViewport.width, baseViewport.height) || 1;
+      const fitScale = Math.min(1.5, Math.max(0.6, maxDim / largestSide));
+      const viewport = page.getViewport({ scale: fitScale });
+
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+
+      if (!ctx) {
+        page.cleanup();
+        continue;
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      const dataUrl = compressCanvasToDataUrl(
+        canvas,
+        canvas.width,
+        canvas.height,
+        quality
+      );
+
+      if (dataUrl && dataUrl.startsWith('data:image/jpeg')) {
+        images.push(dataUrl);
+      }
+
+      page.cleanup();
+    } catch {
+      continue;
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+
+  await pdf.destroy();
+  return images;
 }
 
 function splitTextIntoChapters(rawText: string, fallbackTitle: string): Chapter[] {
@@ -159,27 +297,6 @@ function splitTextIntoChapters(rawText: string, fallbackTitle: string): Chapter[
       mode: 'texto',
     },
   ];
-}
-
-function extractReadablePdfText(bytes: Uint8Array): string {
-  const latin = new TextDecoder('latin1').decode(bytes);
-  const chunks: string[] = [];
-
-  const parenRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*(?:Tj|'|")/g;
-  let match: RegExpExecArray | null;
-  while ((match = parenRegex.exec(latin)) !== null) {
-    const unescaped = match[1]
-      .replace(/\\n/g, '\n')
-      .replace(/\\r/g, '\n')
-      .replace(/\\t/g, ' ')
-      .replace(/\\\(/g, '(')
-      .replace(/\\\)/g, ')')
-      .replace(/\\\\/g, '\\');
-    const cleaned = unescaped.replace(/\s+/g, ' ').trim();
-    if (cleaned) chunks.push(cleaned);
-  }
-
-  return chunks.join('\n\n').trim();
 }
 
 export async function importFilesToProject(
@@ -253,10 +370,47 @@ export async function importFilesToProject(
   const file = files[0];
   const lowerName = file.name.toLowerCase();
   const defaultTitle = stripExtension(file.name);
+  const targetMode: WritingMode = options?.modeOverride || 'texto';
 
   if (lowerName.endsWith('.pdf') || file.type === 'application/pdf') {
-    const buffer = await file.arrayBuffer();
-    const extracted = extractReadablePdfText(new Uint8Array(buffer));
+    if (isIllustratedMode(targetMode)) {
+      const pageImages = await renderPdfToImageDataUrls(file);
+      const blocks: ChapterBlock[] = pageImages.map((img) => ({
+        img,
+        panelGap: 'normal',
+        panelWidth: 'full',
+      }));
+
+      return {
+        project: {
+          t: options?.titleOverride?.trim() || defaultTitle,
+          k: options?.categoryOverride || 'Manga / Cómic',
+          mode: targetMode,
+          st: 'En progreso',
+          visibility: 'private',
+          cover: pageImages[0],
+          s: `Importado desde PDF (${blocks.length} páginas ilustradas).`,
+          c: [
+            {
+              t: 'Episodio 1',
+              x: '',
+              b: blocks,
+              s: 'Borrador',
+              mode: targetMode,
+            },
+          ],
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        sourceLabel: `PDF (${blocks.length} pág.)`,
+        warning:
+          blocks.length === 0
+            ? 'No se pudieron renderizar páginas de este PDF como imagen.'
+            : undefined,
+      };
+    }
+
+    const extracted = await extractTextFromPdfWithPdfJs(file);
     const words = countWords(extracted);
 
     if (words < 5) {
@@ -264,7 +418,7 @@ export async function importFilesToProject(
         project: {
           t: options?.titleOverride?.trim() || defaultTitle,
           k: options?.categoryOverride || 'Novela',
-          mode: options?.modeOverride || 'texto',
+          mode: targetMode,
           st: 'En progreso',
           visibility: 'private',
           s: 'Proyecto creado desde PDF (revisa o pega el texto si el PDF está escaneado o comprimido).',
@@ -273,7 +427,7 @@ export async function importFilesToProject(
               t: 'Capítulo 1',
               x: '',
               s: 'Borrador',
-              mode: options?.modeOverride || 'texto',
+              mode: targetMode,
             },
           ],
           createdAt: nowIso,
@@ -289,7 +443,7 @@ export async function importFilesToProject(
     const project: Project = {
       t: options?.titleOverride?.trim() || defaultTitle,
       k: options?.categoryOverride || 'Novela',
-      mode: options?.modeOverride || 'texto',
+      mode: targetMode,
       st: 'En progreso',
       visibility: 'private',
       s: `Importado desde ${file.name}.`,
@@ -327,7 +481,8 @@ export async function importFilesToProject(
 }
 
 export async function importFilesIntoChapterContent(
-  files: File[]
+  files: File[],
+  options?: { modeOverride?: WritingMode }
 ): Promise<ImportedChapterContent> {
   if (!files.length) {
     throw new Error('Selecciona al menos un archivo.');
@@ -364,8 +519,26 @@ export async function importFilesIntoChapterContent(
   const lowerName = file.name.toLowerCase();
 
   if (lowerName.endsWith('.pdf') || file.type === 'application/pdf') {
-    const buffer = await file.arrayBuffer();
-    const extracted = extractReadablePdfText(new Uint8Array(buffer));
+    if (isIllustratedMode(options?.modeOverride)) {
+      const pageImages = await renderPdfToImageDataUrls(file);
+      const blocksToAppend: ChapterBlock[] = pageImages.map((img) => ({
+        img,
+        panelGap: 'normal',
+        panelWidth: 'full',
+      }));
+
+      return {
+        textToAppend: '',
+        blocksToAppend,
+        sourceLabel: `${file.name} (${blocksToAppend.length} pág.)`,
+        warning:
+          blocksToAppend.length === 0
+            ? 'No se pudieron renderizar páginas de este PDF como imagen.'
+            : undefined,
+      };
+    }
+
+    const extracted = await extractTextFromPdfWithPdfJs(file);
     if (countWords(extracted) < 5) {
       return {
         textToAppend: '',

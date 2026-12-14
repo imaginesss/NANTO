@@ -319,6 +319,80 @@ function cleanObj<T extends Record<string, unknown>>(obj: T): T {
   return out as T;
 }
 
+function compressDataUrlForCloud(
+  dataUrl: string,
+  maxChars: number,
+  maxDim = 820
+): Promise<string> {
+  if (!dataUrl.startsWith('data:image/') || dataUrl.length <= maxChars) {
+    return Promise.resolve(dataUrl);
+  }
+
+  if (typeof document === 'undefined') {
+    return Promise.resolve(
+      dataUrl.length <= maxChars ? dataUrl : dataUrl.slice(0, maxChars)
+    );
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onerror = () => resolve(dataUrl);
+    img.onload = () => {
+      let width = img.naturalWidth || img.width;
+      let height = img.naturalHeight || img.height;
+
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.max(1, Math.round((height * maxDim) / width));
+          width = maxDim;
+        } else {
+          width = Math.max(1, Math.round((width * maxDim) / height));
+          height = maxDim;
+        }
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, width);
+      canvas.height = Math.max(1, height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(dataUrl);
+        return;
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      let q = 0.72;
+      let out = canvas.toDataURL('image/jpeg', q);
+      while (out.length > maxChars && q > 0.3) {
+        q -= 0.08;
+        out = canvas.toDataURL('image/jpeg', q);
+      }
+
+      let scale = 0.82;
+      while (out.length > maxChars && scale >= 0.4) {
+        const w2 = Math.max(1, Math.round(width * scale));
+        const h2 = Math.max(1, Math.round(height * scale));
+        const c2 = document.createElement('canvas');
+        c2.width = w2;
+        c2.height = h2;
+        const ctx2 = c2.getContext('2d');
+        if (!ctx2) break;
+        ctx2.fillStyle = '#ffffff';
+        ctx2.fillRect(0, 0, w2, h2);
+        ctx2.drawImage(img, 0, 0, w2, h2);
+        out = c2.toDataURL('image/jpeg', Math.max(0.32, q));
+        scale -= 0.14;
+      }
+
+      resolve(out);
+    };
+    img.src = dataUrl;
+  });
+}
+
 function mapProfileDoc(id: string, pd: Record<string, unknown>): PublicProfileDoc {
   return {
     uid: String(pd.uid || id),
@@ -718,44 +792,63 @@ function mapPublicationDoc(
   };
 }
 
-function sanitizeBlocksForPub(
+async function sanitizeBlocksForPub(
   rawBlocks: ChapterBlock[],
   includeImages: boolean
-): ChapterBlock[] {
+): Promise<ChapterBlock[]> {
+  const sliced = rawBlocks.slice(0, 120);
+  const imageCount = includeImages
+    ? sliced.filter((b) => Boolean(b.img)).length
+    : 0;
+
   let imgBudget = 820000;
-  return rawBlocks.slice(0, 120).map((b) => {
+  const perImageCap =
+    imageCount > 0
+      ? Math.max(35000, Math.min(220000, Math.floor(imgBudget / imageCount)))
+      : 0;
+
+  const out: ChapterBlock[] = [];
+  for (const b of sliced) {
     let safeImg: string | undefined;
-    if (includeImages && b.img && b.img.length <= 260000) {
-      if (imgBudget - b.img.length >= 0) {
-        safeImg = b.img;
-        imgBudget -= b.img.length;
+    if (includeImages && b.img) {
+      const targetMax = Math.min(perImageCap, imgBudget);
+      if (targetMax > 15000) {
+        const compressed = await compressDataUrlForCloud(b.img, targetMax);
+        if (compressed.length <= imgBudget) {
+          safeImg = compressed;
+          imgBudget -= compressed.length;
+        }
       }
     }
-    return cleanObj({
-      t: b.t !== undefined ? clamp(b.t, 12000) : undefined,
-      w: b.w ? clamp(b.w, 80) : undefined,
-      img: safeImg,
-      al: b.al,
-      ind: b.ind,
-      caption: b.caption ? clamp(b.caption, 400) : undefined,
-      sfx: b.sfx ? clamp(b.sfx, 100) : undefined,
-      panelGap: b.panelGap,
-      panelWidth: b.panelWidth,
-      bubbles:
-        Array.isArray(b.bubbles) && b.bubbles.length > 0
-          ? b.bubbles.slice(0, 25).map((bub) =>
-              cleanObj({
-                id: clamp(bub.id, 64),
-                text: clamp(bub.text, 400),
-                speaker: bub.speaker ? clamp(bub.speaker, 60) : undefined,
-                x: Math.max(0, Math.min(100, Number(bub.x) || 50)),
-                y: Math.max(0, Math.min(100, Number(bub.y) || 20)),
-                style: bub.style,
-              })
-            )
-          : undefined,
-    });
-  });
+
+    out.push(
+      cleanObj({
+        t: b.t !== undefined ? clamp(b.t, 12000) : undefined,
+        w: b.w ? clamp(b.w, 80) : undefined,
+        img: safeImg,
+        al: b.al,
+        ind: b.ind,
+        caption: b.caption ? clamp(b.caption, 400) : undefined,
+        sfx: b.sfx ? clamp(b.sfx, 100) : undefined,
+        panelGap: b.panelGap,
+        panelWidth: b.panelWidth,
+        bubbles:
+          Array.isArray(b.bubbles) && b.bubbles.length > 0
+            ? b.bubbles.slice(0, 25).map((bub) =>
+                cleanObj({
+                  id: clamp(bub.id, 64),
+                  text: clamp(bub.text, 400),
+                  speaker: bub.speaker ? clamp(bub.speaker, 60) : undefined,
+                  x: Math.max(0, Math.min(100, Number(bub.x) || 50)),
+                  y: Math.max(0, Math.min(100, Number(bub.y) || 20)),
+                  style: bub.style,
+                })
+              )
+            : undefined,
+      })
+    );
+  }
+  return out;
 }
 
 export async function syncPublicProjectChapters(params: {
@@ -795,7 +888,7 @@ export async function syncPublicProjectChapters(params: {
       const fmt = existing.format;
       const includeImages = fmt === 'manhwa_imagen';
       const rawBlocks = chap.b?.length ? chap.b : [{ t: chap.x || '' }];
-      const safeBlocks = sanitizeBlocksForPub(rawBlocks, includeImages);
+      const safeBlocks = await sanitizeBlocksForPub(rawBlocks, includeImages);
 
       const shouldUpdateChapter =
         !existing.chapterTitle ||
@@ -838,7 +931,7 @@ export async function publishChapterToCommunity(params: {
 
   const pubId = makeDocId('pub');
   const rawBlocks = chap.b?.length ? chap.b : [{ t: chap.x || '' }];
-  const safeBlocks = sanitizeBlocksForPub(
+  const safeBlocks = await sanitizeBlocksForPub(
     rawBlocks,
     format === 'manhwa_imagen'
   );

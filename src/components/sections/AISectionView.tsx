@@ -10,7 +10,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { NantoData, Project, SectionId } from '../../types/nanto';
+import { Chapter, NantoData, Project, SectionId } from '../../types/nanto';
 import { countWords } from '../../lib/nantoUtils';
 
 interface AiMessage {
@@ -23,6 +23,8 @@ interface AiMessage {
 export interface AISectionViewProps {
   data?: NantoData;
   project?: Project | null;
+  currentProject?: Project | null;
+  currentChapter?: Chapter | null;
   previousSection?: SectionId;
   onBack?: () => void;
   onNavigate?: (section: SectionId) => void;
@@ -68,13 +70,10 @@ function isDemandError(err: unknown): boolean {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Construye el contexto global de NANTO (todas las obras, capítulos, personajes,
- * lugares y eventos) para que la IA tenga acceso real al universo del autor.
- */
 function buildNantoContext(
   data?: NantoData,
-  activeProject?: Project | null
+  activeProject?: Project | null,
+  activeChapter?: Chapter | null
 ): string {
   const sections: string[] = [
     'Eres el asistente creativo de NANTO. Responde en español, de forma directa y clara.',
@@ -122,6 +121,15 @@ function buildNantoContext(
     );
   }
 
+  if (activeChapter?.t || activeChapter?.x) {
+    const excerpt = (activeChapter.x || '').trim().slice(0, 600);
+    sections.push(
+      `=== CAPÍTULO ACTUAL ===\nTítulo: "${activeChapter.t || 'Sin título'}" (${
+        activeChapter.s || 'Borrador'
+      })${excerpt ? `\nExtracto: ${excerpt}` : ''}`
+    );
+  }
+
   const chars = data?.x?.personajes || [];
   if (chars.length > 0) {
     const names = chars
@@ -163,10 +171,6 @@ function buildNantoContext(
   return sections.join('\n\n');
 }
 
-/**
- * Renderiza Markdown básico (negritas **texto**, cursivas *texto*, `código`,
- * encabezados # / ## / ### y viñetas) sin mostrar asteriscos crudos.
- */
 function renderInlineMarkdown(text: string): React.ReactNode[] {
   const tokenRegex = /(\*\*[^*]+\*\*|\*[^*\n]+\*|_[^_\n]+_|`[^`]+`)/g;
   const parts = text.split(tokenRegex);
@@ -270,12 +274,16 @@ function renderFormattedText(raw: string): React.ReactNode {
 export const AISectionView: React.FC<AISectionViewProps> = ({
   data,
   project: propProject,
+  currentProject: propCurrentProject,
+  currentChapter,
   previousSection,
   onBack,
   onNavigate,
 }) => {
   const activeProject =
-    propProject ?? (data && data.p ? data.p[data.cur] ?? null : null);
+    propCurrentProject ??
+    propProject ??
+    (data && data.p ? data.p[data.cur] ?? null : null);
 
   const [apiKey, setApiKey] = useState<string>(() => {
     try {
@@ -295,8 +303,8 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
   const threadEndRef = useRef<HTMLDivElement>(null);
 
   const systemContext = useMemo(
-    () => buildNantoContext(data, activeProject),
-    [data, activeProject]
+    () => buildNantoContext(data, activeProject, currentChapter),
+    [data, activeProject, currentChapter]
   );
 
   useEffect(() => {
@@ -473,7 +481,6 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
 
   return (
     <div className="max-w-4xl w-full mx-auto flex flex-col gap-4 pb-24">
-      {/* Cabecera superior con botón Atrás a la izquierda */}
       <header className="flex items-center justify-between gap-3 rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-4 py-3 shadow-xs">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
@@ -532,7 +539,6 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
         </div>
       </header>
 
-      {/* Panel de API Key */}
       {showKeyBox && (
         <form
           onSubmit={handleSaveKey}
@@ -559,7 +565,6 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
         </form>
       )}
 
-      {/* Conversación / Respuestas */}
       <section className="rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-4 sm:p-6 min-h-[300px] max-h-[55vh] overflow-y-auto flex flex-col gap-3.5">
         {messages.length === 0 && !loading ? (
           <div className="my-auto py-8 flex flex-col items-center text-center gap-3">
@@ -634,7 +639,6 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
         <div ref={threadEndRef} />
       </section>
 
-      {/* Caja de entrada */}
       <form
         onSubmit={(e) => {
           e.preventDefault();

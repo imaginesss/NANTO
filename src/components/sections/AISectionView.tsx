@@ -31,7 +31,11 @@ export interface AISectionViewProps {
 }
 
 const API_KEY_STORAGE_KEY = 'nanto_gemini_api_key_v1';
-const MODEL_CANDIDATES = ['gemini-3.8-flash', 'gemini-2.5-flash'];
+const MODEL_CANDIDATES = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-2.5-flash',
+];
 
 function extractChunkText(chunk: unknown): string {
   if (!chunk || typeof chunk !== 'object') return '';

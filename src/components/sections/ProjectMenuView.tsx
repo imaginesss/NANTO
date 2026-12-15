@@ -18,6 +18,7 @@ import {
   Search,
   SearchCheck,
   ShieldCheck,
+  Sparkles,
   StickyNote,
   Users,
 } from 'lucide-react';
@@ -52,6 +53,7 @@ interface GlobalLinkItem {
   metric: string;
   icon: LucideIcon;
   openStudio?: boolean;
+  accent?: boolean;
 }
 
 const WORDS_PER_MINUTE = 210;
@@ -315,6 +317,14 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
   ];
 
   const globalLinks: GlobalLinkItem[] = [
+    {
+      id: 'centro-ia',
+      section: 'ia',
+      title: 'Centro de IA',
+      metric: 'Asistente',
+      icon: Sparkles,
+      accent: true,
+    },
     {
       id: 'personajes',
       section: 'personajes',
@@ -592,6 +602,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
           </div>
         </div>
       </section>
+
       {/* Gráfico: Desglose de palabras y tiempo estimado de lectura por capítulo */}
       {stats.chapterMetrics.length > 0 && (() => {
         const items = stats.chapterMetrics;
@@ -964,7 +975,7 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
             Secciones compartidas
           </span>
         </header>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
           {globalLinks.map((link) => {
             const Icon = link.icon;
             return (
@@ -976,11 +987,19 @@ export const ProjectMenuView: React.FC<ProjectMenuViewProps> = ({
                     ? onOpenStudio()
                     : onNavigate(link.section)
                 }
-                className="group flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/75 dark:bg-dark-surface-container-low/75 hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/80 hover:border-accent-gold/70 transition-colors text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold"
+                className={`group flex items-center justify-between gap-2.5 px-3.5 py-3 rounded-2xl border transition-colors text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-gold ${
+                  link.accent
+                    ? 'border-accent-gold/75 bg-accent-gold/15 hover:bg-accent-gold/25'
+                    : 'border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/75 dark:bg-dark-surface-container-low/75 hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/80 hover:border-accent-gold/70'
+                }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Icon
-                    className="w-4 h-4 shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant group-hover:text-light-on-surface dark:group-hover:text-accent-gold transition-colors"
+                    className={`w-4 h-4 shrink-0 transition-colors ${
+                      link.accent
+                        ? 'text-accent-gold'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant group-hover:text-light-on-surface dark:group-hover:text-accent-gold'
+                    }`}
                     strokeWidth={1.75}
                   />
                   <div className="min-w-0">

@@ -28,7 +28,7 @@ export interface AISectionViewProps {
 }
 
 const API_KEY_STORAGE_KEY = 'nanto_gemini_api_key_v1';
-const MODEL_CANDIDATES = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const MODEL_CANDIDATES = ['gemini-3.8-flash', 'gemini-2.5-flash'];
 
 function extractResponseText(response: unknown): string {
   if (!response || typeof response !== 'object') return '';
@@ -266,7 +266,7 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
   ];
 
   return (
-    <div className="max-w-4xl w-full mx-auto flex flex-col gap-4 pb-8">
+    <div className="max-w-4xl w-full mx-auto flex flex-col gap-4 pb-24">
       {/* Cabecera superior con botón Atrás a la izquierda */}
       <header className="flex items-center justify-between gap-3 rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-4 py-3 shadow-xs">
         <div className="flex items-center gap-2.5 min-w-0">

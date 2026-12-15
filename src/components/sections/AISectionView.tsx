@@ -19,7 +19,7 @@ interface AiMessage {
   isError?: boolean;
 }
 
-interface AiSectionViewProps {
+export interface AISectionViewProps {
   data?: NantoData;
   project?: Project | null;
   previousSection?: SectionId;
@@ -72,7 +72,7 @@ function isDemandError(err: unknown): boolean {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export const AiSectionView: React.FC<AiSectionViewProps> = ({
+export const AISectionView: React.FC<AISectionViewProps> = ({
   data,
   project: propProject,
   previousSection,
@@ -465,3 +465,6 @@ export const AiSectionView: React.FC<AiSectionViewProps> = ({
     </div>
   );
 };
+
+export const AiSectionView = AISectionView;
+export default AISectionView;

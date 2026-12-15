@@ -1,20 +1,21 @@
 import { Chapter, Project } from '../types/nanto';
 
+const MAX_CANVAS_HEIGHT = 4096;
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    const isRemoteHttp = /^https?:\/\//i.test(src);
-    if (isRemoteHttp) {
+    if (/^https?:\/\//i.test(src)) {
       img.crossOrigin = 'anonymous';
     }
     img.onload = () => {
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
         resolve(img);
       } else {
-        reject(new Error('Imagen sin dimensiones'));
+        reject(new Error('Imagen sin dimensiones válidas'));
       }
     };
-    img.onerror = () => reject(new Error('Error cargando imagen'));
+    img.onerror = () => reject(new Error('Error al cargar imagen'));
     img.src = src;
   });
 }
@@ -61,24 +62,27 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
           resolve(blob);
           return;
         }
-        // Fallback por dataURL si toBlob devuelve null en algún WebView
+
         const dataUrl = canvas.toDataURL('image/png');
         const parts = dataUrl.split(',');
         if (parts.length < 2 || !parts[1]) {
-          reject(new Error('PNG vacío'));
+          reject(new Error('No se pudo generar el PNG'));
           return;
         }
+
         const byteString = atob(parts[1]);
         const ab = new ArrayBuffer(byteString.length);
         const ia = new Uint8Array(ab);
         for (let i = 0; i < byteString.length; i++) {
           ia[i] = byteString.charCodeAt(i);
         }
+
         const fallbackBlob = new Blob([ab], { type: 'image/png' });
         if (fallbackBlob.size === 0) {
-          reject(new Error('Blob PNG vacío'));
+          reject(new Error('El archivo PNG resultó vacío'));
           return;
         }
+
         resolve(fallbackBlob);
       }, 'image/png');
     } catch (err) {
@@ -91,45 +95,62 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   const safeName = filename.endsWith('.png') ? filename : `${filename}.png`;
   const url = URL.createObjectURL(blob);
 
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = safeName;
-  link.rel = 'noopener';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  try {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = safeName;
+    link.rel = 'noopener noreferrer';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } catch {
+    // Continúa al respaldo de apertura
+  }
 
-  // En web/WebView si download no dispara nada, abrimos el blob URL en una pestaña/vista
+  // Respaldo si el navegador o WebView bloquea la descarga directa con blob/download
+  setTimeout(() => {
+    try {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Ignorado si está bloqueado
+    }
+  }, 250);
+
   setTimeout(() => {
     URL.revokeObjectURL(url);
-  }, 15000);
+  }, 30000);
+}
+
+function buildSlug(project: Project | null, chapter: Chapter | null): string {
+  const safeProject = (project?.t || 'obra').trim();
+  const safeChapter = (chapter?.t || 'capitulo').trim();
+  return (
+    `${safeProject}-${safeChapter}`
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/gi, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '') || 'nanto-export'
+  );
 }
 
 export async function exportChapterToPng(
   project: Project | null,
   chapter: Chapter | null
 ): Promise<string> {
-  const safeProjectTitle = (project?.t || 'obra').trim() || 'obra';
-  const safeChapterTitle = (chapter?.t || 'capitulo').trim() || 'capitulo';
-  const baseFilename =
-    `${safeProjectTitle}-${safeChapterTitle}`
-      .toLowerCase()
-      .replace(/[^a-z0-9-_]+/gi, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '') || 'nanto-export';
-
+  const baseFilename = buildSlug(project, chapter);
   const imageSources = (chapter?.b || [])
     .map((block) => block.img)
     .filter((img): img is string => Boolean(img && img.trim()));
 
-  // Caso 1: Capítulo con imágenes / viñetas
+  // 1. Exportar imágenes / viñetas del capítulo si existen
   if (imageSources.length > 0) {
     const loadedImgs: HTMLImageElement[] = [];
     for (const src of imageSources) {
       try {
         loadedImgs.push(await loadImage(src));
       } catch {
-        // Continúa con las demás imágenes si alguna falla
+        // Omite imágenes que no carguen o estén bloqueadas por CORS
       }
     }
 
@@ -145,7 +166,7 @@ export async function exportChapterToPng(
       });
 
       const totalHeight = Math.min(
-        8192,
+        MAX_CANVAS_HEIGHT,
         padding * 2 +
           scaledHeights.reduce((acc, h) => acc + h, 0) +
           gap * Math.max(0, loadedImgs.length - 1)
@@ -156,7 +177,7 @@ export async function exportChapterToPng(
       canvas.height = totalHeight;
 
       const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('No se pudo inicializar el lienzo PNG');
+      if (!ctx) throw new Error('No se pudo inicializar el canvas');
 
       ctx.fillStyle = '#0f0f11';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -176,7 +197,9 @@ export async function exportChapterToPng(
     }
   }
 
-  // Caso 2: Capítulo de texto (si chapter.x está vacío, usa blocks o texto por defecto)
+  // 2. Exportar texto del capítulo como imagen PNG
+  const safeProjectTitle = (project?.t || 'NANTO').trim() || 'NANTO';
+  const safeChapterTitle = (chapter?.t || 'Capítulo').trim() || 'Capítulo';
   const blocksText = (chapter?.b || [])
     .map((b) => (b.x || b.text || '').trim())
     .filter(Boolean)
@@ -194,7 +217,7 @@ export async function exportChapterToPng(
 
   const measureCanvas = document.createElement('canvas');
   const mCtx = measureCanvas.getContext('2d');
-  if (!mCtx) throw new Error('No se pudo crear contexto de medición');
+  if (!mCtx) throw new Error('No se pudo crear el contexto de medición');
 
   mCtx.font = '600 34px Georgia, serif';
   const titleLines = wrapLines(
@@ -211,7 +234,7 @@ export async function exportChapterToPng(
   const headerBlockHeight = titleLines.length * titleLineHeight + 28;
   const bodyBlockHeight = bodyLines.length * bodyLineHeight;
   const totalHeight = Math.min(
-    8192,
+    MAX_CANVAS_HEIGHT,
     Math.max(640, paddingY * 2 + headerBlockHeight + bodyBlockHeight + 48)
   );
 
@@ -223,7 +246,7 @@ export async function exportChapterToPng(
   canvas.height = totalHeight;
 
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('No se pudo inicializar el lienzo PNG');
+  if (!ctx) throw new Error('No se pudo inicializar el canvas');
 
   ctx.fillStyle = '#141311';
   ctx.fillRect(0, 0, width, totalHeight);

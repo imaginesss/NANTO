@@ -372,7 +372,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         await exportChapterToPng(currentProject, currentChapter);
       }
     } catch {
-      // Manejo silencioso si no hay contenido o falla la carga de imagen
+      // Manejo silencioso
     } finally {
       setExportingPng(false);
     }

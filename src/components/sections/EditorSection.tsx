@@ -442,6 +442,11 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
     .map((c) => c.v?.Nombre)
     .filter((v): v is string => Boolean(v && v.trim()));
 
+  const totalProjectWords = project.c.reduce(
+    (sum, ch) => sum + countWords(ch.x),
+    0
+  );
+
   const findHits = () => {
     const currentBlocks = getCurrentBlocksWithDraft();
     return findQuery
@@ -1003,6 +1008,19 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
               </span>
 
               <div className="grid grid-cols-1 gap-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushDraft();
+                    setDrawerOpen(false);
+                    onNavigate('ia');
+                  }}
+                  className="w-full inline-flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-accent-gold/70 bg-accent-gold/15 font-semibold hover:bg-accent-gold/25 transition-colors text-left"
+                >
+                  <Sparkles className="w-4 h-4 text-accent-gold shrink-0" />
+                  <span>Centro de IA</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1742,22 +1760,38 @@ export const EditorSection: React.FC<EditorSectionProps> = ({
       {tab === 'Obra' && (
         <div className="flex flex-col gap-4 max-w-2xl mx-auto w-full rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 p-5 sm:p-6 shadow-xs">
           <div className="flex items-start justify-between gap-4 border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 pb-4">
-            <div>
-              <h2 className="font-headline text-3xl font-medium">
-                Ficha de obra
+            <div className="min-w-0 flex-1">
+              <h2 className="font-headline text-3xl font-medium truncate">
+                {project.t?.trim() ? project.t : 'Ficha de obra'}
               </h2>
-              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {[project.k || 'Novela', project.g, project.st || 'En progreso']
+                  .filter(Boolean)
+                  .map((pill) => (
+                    <span
+                      key={pill}
+                      className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                    >
+                      {pill}
+                    </span>
+                  ))}
+              </div>
+              <p className="text-xs font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2.5">
                 {project.c.length}{' '}
                 {project.c.length === 1 ? 'capítulo' : 'capítulos'} ·{' '}
-                {project.st || 'En progreso'}
+                {totalProjectWords.toLocaleString('es')} palabras
               </p>
             </div>
-            {project.cover && (
+            {project.cover ? (
               <img
                 src={project.cover}
                 alt="Portada de la obra"
-                className="w-16 h-22 object-cover rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shrink-0"
+                className="w-20 aspect-[3/4] object-cover rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shrink-0 shadow-xs"
               />
+            ) : (
+              <div className="w-20 aspect-[3/4] rounded-2xl bg-gradient-to-br from-accent-gold to-light-primary-container text-light-on-primary-container font-headline text-2xl font-semibold flex items-center justify-center shrink-0">
+                {(project.t || 'N')[0].toUpperCase()}
+              </div>
             )}
           </div>
 

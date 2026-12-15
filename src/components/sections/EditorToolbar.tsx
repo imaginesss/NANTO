@@ -20,6 +20,7 @@ import {
   Heading2,
   History,
   Image as ImageIcon,
+  ImageDown,
   IndentIncrease,
   Keyboard,
   LayoutGrid,
@@ -38,7 +39,8 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { ChapterBlock, TextAlign } from '../../types/nanto';
+import { Chapter, ChapterBlock, Project, TextAlign } from '../../types/nanto';
+import { exportChapterToPng } from '../../lib/exportPng';
 
 export type ExtraToolbarPanel = 'none' | 'who' | 'symbols' | 'find' | 'archive';
 export type DockMode = 'auto' | 'right' | 'left' | 'bottom';
@@ -62,6 +64,8 @@ export interface EditorToolbarProps {
   findQuery: string;
   replaceQuery: string;
   findMessage: string;
+  currentProject?: Project | null;
+  currentChapter?: Chapter | null;
   onChangeExtraPanel: (panel: ExtraToolbarPanel) => void;
   onChangeNewCharName: (v: string) => void;
   onCreateAndUseChar: () => void;
@@ -91,11 +95,13 @@ export interface EditorToolbarProps {
   onCopyAo3Html?: () => void;
   onInsertMarkdown?: () => void;
   onExportTxt: () => void;
+  onExportPng?: () => Promise<void> | void;
   onOpenVersionHistory?: () => void;
   onOpenNotes: () => void;
   onOpenReview: () => void;
   onOpenRead: () => void;
 }
+
 type ToolId =
   | 'dialogue'
   | 'narrator'
@@ -128,6 +134,7 @@ type ToolId =
   | 'archive'
   | 'copy'
   | 'exportTxt'
+  | 'exportPng'
   | 'notes'
   | 'review'
   | 'read';
@@ -152,13 +159,14 @@ const IDLE_TOOLS: ToolId[] = [
   'dialogue',
   'fontUp',
   'paragraph',
+  'exportPng',
   'review',
   'archive',
 ];
 
-const STORAGE_WRITING_KEY = 'nanto_toolbar_writing_v3';
-const STORAGE_IDLE_KEY = 'nanto_toolbar_idle_v3';
-const STORAGE_DOCK_KEY = 'nanto_toolbar_dock_v3';
+const STORAGE_WRITING_KEY = 'nanto_toolbar_writing_v4';
+const STORAGE_IDLE_KEY = 'nanto_toolbar_idle_v4';
+const STORAGE_DOCK_KEY = 'nanto_toolbar_dock_v4';
 
 const SYMBOL_ITEMS = [
   { label: '—', title: 'Raya de diálogo o inciso', before: '— ' },
@@ -203,6 +211,7 @@ const ALL_TOOL_IDS: ToolId[] = [
   'archive',
   'copy',
   'exportTxt',
+  'exportPng',
   'notes',
   'review',
   'read',
@@ -235,6 +244,7 @@ function readDockMode(): DockMode {
     return 'bottom';
   }
 }
+
 export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   isWriting = false,
   activeBlock,
@@ -252,6 +262,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   findQuery,
   replaceQuery,
   findMessage,
+  currentProject = null,
+  currentChapter = null,
   onChangeExtraPanel,
   onChangeNewCharName,
   onCreateAndUseChar,
@@ -281,6 +293,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   onCopyAo3Html,
   onInsertMarkdown,
   onExportTxt,
+  onExportPng,
   onOpenVersionHistory,
   onOpenNotes,
   onOpenReview,
@@ -297,6 +310,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   const [expanded, setExpanded] = useState(false);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(false);
+  const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
+  const [exportingPng, setExportingPng] = useState(false);
   const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
@@ -346,6 +361,22 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   }, [dockMode, isDesktopViewport]);
 
   const isSideDock = effectiveDock === 'left' || effectiveDock === 'right';
+
+  const handleExportPngAction = useCallback(async () => {
+    if (exportingPng) return;
+    setExportingPng(true);
+    try {
+      if (onExportPng) {
+        await onExportPng();
+      } else {
+        await exportChapterToPng(currentProject, currentChapter);
+      }
+    } catch {
+      // Manejo silencioso si no hay contenido o falla la carga de imagen
+    } finally {
+      setExportingPng(false);
+    }
+  }, [currentChapter, currentProject, exportingPng, onExportPng]);
 
   const allTools: Record<ToolId, ToolMeta> = useMemo(
     () => ({
@@ -508,6 +539,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         label: 'Exportar .TXT',
         icon: <Download className="w-4 h-4" strokeWidth={1.8} />,
       },
+      exportPng: {
+        id: 'exportPng',
+        label: exportingPng ? 'Exportando PNG…' : 'Exportar .PNG',
+        icon: <ImageDown className="w-4 h-4" strokeWidth={1.9} />,
+      },
       notes: {
         id: 'notes',
         label: 'Notas del capítulo',
@@ -524,8 +560,9 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         icon: <BookOpen className="w-4 h-4" strokeWidth={1.8} />,
       },
     }),
-    []
+    [exportingPng]
   );
+
   const activeTools = useMemo(
     () => currentIds.map((id) => allTools[id]).filter(Boolean),
     [currentIds, allTools]
@@ -757,6 +794,9 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       case 'exportTxt':
         onExportTxt();
         return;
+      case 'exportPng':
+        void handleExportPngAction();
+        return;
       case 'notes':
         onOpenNotes();
         return;
@@ -768,6 +808,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         return;
     }
   };
+
   const isToolActive = (id: ToolId): boolean => {
     if (id === 'dialogue' && extraPanel === 'who') return true;
     if (id === 'symbols' && extraPanel === 'symbols') return true;
@@ -788,25 +829,32 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     if (id === 'redo') return !canRedo;
     if (id === 'moveUp') return activeBlockIdx <= 0;
     if (id === 'moveDown') return activeBlockIdx >= blockCount - 1;
+    if (id === 'exportPng') return exportingPng;
     return false;
   };
 
   const containerPositionClass =
     effectiveDock === 'right'
-      ? 'fixed right-2 sm:right-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end gap-2 pointer-events-none'
+      ? 'fixed right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end gap-2 pointer-events-none'
       : effectiveDock === 'left'
-        ? 'fixed left-2 sm:left-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-start gap-2 pointer-events-none'
+        ? 'fixed left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-30 flex flex-col items-start gap-2 pointer-events-none'
         : isWriting
-          ? 'fixed bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[min(95vw,28rem)] flex flex-col items-center pointer-events-none'
-          : 'fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[min(94vw,25rem)] flex flex-col items-center pointer-events-none';
+          ? 'fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[min(96vw,32rem)] flex flex-col items-center pointer-events-none'
+          : 'fixed bottom-3.5 left-1/2 -translate-x-1/2 z-30 w-[min(96vw,30rem)] flex flex-col items-center pointer-events-none';
 
   const panelBtn =
-    'px-3 py-1.5 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 hover:border-accent-gold transition-colors disabled:opacity-35';
+    'px-3.5 py-1.5 rounded-full text-xs font-medium bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 hover:border-accent-gold transition-colors disabled:opacity-35';
   const panelBtnPrimary =
-    'px-3 py-1.5 rounded-full text-xs font-medium bg-accent-gold text-light-on-primary-container hover:opacity-90 transition-opacity';
+    'px-3.5 py-1.5 rounded-full text-xs font-medium bg-accent-gold text-light-on-primary-container hover:opacity-90 transition-opacity';
 
   return (
     <div key={isWriting ? 'bar-writing' : 'bar-idle'} className={containerPositionClass}>
+      {hoveredLabel && (
+        <div className="pointer-events-none mb-1.5 px-3 py-1 rounded-full text-[11px] font-medium bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface dark:text-dark-on-surface shadow-sm">
+          {hoveredLabel}
+        </div>
+      )}
+
       {extraPanel === 'archive' && (
         <div className="pointer-events-auto w-full max-w-sm flex flex-col gap-1.5 p-3.5 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-lg mb-2">
           <div className="flex items-center justify-between pb-2 mb-1 border-b border-light-outline-variant/45 dark:border-dark-outline-variant/45">
@@ -893,6 +941,22 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             <ChevronRight className="w-4 h-4 opacity-60" />
           </button>
 
+          <button
+            type="button"
+            disabled={exportingPng}
+            onClick={() => {
+              void handleExportPngAction();
+              onChangeExtraPanel('none');
+            }}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs hover:bg-light-surface dark:hover:bg-dark-surface text-left disabled:opacity-40"
+          >
+            <span className="inline-flex items-center gap-2">
+              <ImageDown className="w-4 h-4 text-amber-600 dark:text-accent-gold" />
+              <span>{exportingPng ? 'Exportando .PNG…' : 'Exportar capítulo (.PNG)'}</span>
+            </span>
+            <ChevronRight className="w-4 h-4 opacity-60" />
+          </button>
+
           <div className="pt-2 mt-1 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40 px-2 text-[11px] font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant flex justify-between">
             <span>
               {wordCount} pal. · {charCount} car.
@@ -903,7 +967,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       )}
 
       {manageOpen && (
-        <div className="pointer-events-auto w-full max-w-xl max-h-[50vh] overflow-y-auto flex flex-col gap-2 p-3 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-md mb-2">
+        <div className="pointer-events-auto w-full max-w-xl max-h-[50vh] overflow-y-auto flex flex-col gap-2 p-3.5 rounded-2xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/98 dark:bg-dark-surface-container-low/98 backdrop-blur-md shadow-lg mb-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold">
               Barra {isWriting ? 'al escribir' : 'fuera del teclado'}
@@ -921,7 +985,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             {activeTools.map((t, i) => (
               <li
                 key={t.id}
-                className="flex items-center gap-2 rounded-xl border border-light-outline-variant/55 dark:border-dark-outline-variant/55 bg-light-surface dark:bg-dark-surface px-2.5 py-1.5"
+                className="flex items-center gap-2 rounded-xl border border-light-outline-variant/55 dark:border-dark-outline-variant/55 bg-light-surface dark:bg-dark-surface px-2.5 py-2"
               >
                 <span className="w-5 inline-flex items-center justify-center">
                   {t.icon}
@@ -958,7 +1022,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             {savedTools.map((t) => (
               <li
                 key={t.id}
-                className="flex items-center gap-2 rounded-xl border border-light-outline-variant/55 dark:border-dark-outline-variant/55 bg-light-surface dark:bg-dark-surface px-2.5 py-1.5"
+                className="flex items-center gap-2 rounded-xl border border-light-outline-variant/55 dark:border-dark-outline-variant/55 bg-light-surface dark:bg-dark-surface px-2.5 py-2"
               >
                 <span className="w-5 inline-flex items-center justify-center">
                   {t.icon}
@@ -1115,13 +1179,13 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       )}
 
       <div
-        className={`pointer-events-auto relative border backdrop-blur-md flex transition-colors ${
+        className={`pointer-events-auto relative border backdrop-blur-md flex transition-all ${
           isWriting
-            ? 'px-2.5 py-2 gap-1.5 border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 shadow-md'
-            : 'px-2.5 py-2 gap-2 border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/95 dark:bg-dark-surface-container-low/95 shadow-md'
+            ? 'p-2.5 gap-2 border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/96 dark:bg-dark-surface-container-low/96 shadow-lg'
+            : 'p-2.5 gap-2 border-light-outline-variant/75 dark:border-dark-outline-variant/75 bg-light-surface-container-low/96 dark:bg-dark-surface-container-low/96 shadow-lg'
         } ${
           isSideDock
-            ? 'flex-col max-h-[75vh] w-12 rounded-3xl items-center'
+            ? 'flex-col max-h-[78vh] w-14 rounded-3xl items-center'
             : 'items-center w-full max-w-full rounded-full'
         }`}
       >
@@ -1130,7 +1194,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             type="button"
             onPointerDown={keepFocus}
             onClick={() => scrollByAmount(-180)}
-            className="w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 hover:bg-light-surface dark:hover:bg-dark-surface"
+            className="w-9 h-9 inline-flex items-center justify-center rounded-full shrink-0 hover:bg-light-surface dark:hover:bg-dark-surface"
           >
             {isSideDock ? (
               <ArrowUp className="w-4 h-4" />
@@ -1147,14 +1211,17 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUpOrLeave}
-          onMouseLeave={handleMouseUpOrLeave}
+          onMouseLeave={() => {
+            handleMouseUpOrLeave();
+            setHoveredLabel(null);
+          }}
           onClickCapture={handleClickCapture}
           className={
             isSideDock
-              ? 'flex-1 min-h-0 flex flex-col items-center gap-1.5 overflow-y-auto no-scrollbar py-1 cursor-grab active:cursor-grabbing'
+              ? 'flex-1 min-h-0 flex flex-col items-center gap-2 overflow-y-auto no-scrollbar py-1 cursor-grab active:cursor-grabbing'
               : expanded
-                ? 'flex-1 flex flex-wrap items-center justify-center gap-1.5 py-0.5 px-1'
-                : 'flex-1 min-w-0 flex items-center justify-evenly gap-1.5 overflow-x-auto no-scrollbar px-0.5'
+                ? 'flex-1 flex flex-wrap items-center justify-center gap-2 py-1 px-1'
+                : 'flex-1 min-w-0 flex items-center justify-evenly gap-2 overflow-x-auto no-scrollbar px-1'
           }
         >
           {activeTools.map((t) => {
@@ -1169,11 +1236,13 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                 aria-pressed={active}
                 disabled={disabled}
                 onPointerDown={keepFocus}
+                onPointerEnter={() => setHoveredLabel(t.label)}
+                onPointerLeave={() => setHoveredLabel(null)}
                 onClick={() => runTool(t.id)}
-                className={`w-11 h-10 inline-flex items-center justify-center rounded-2xl shrink-0 transition-colors ${
+                className={`min-w-12 h-11 px-2.5 inline-flex items-center justify-center rounded-2xl shrink-0 transition-all ${
                   active
-                    ? 'bg-accent-gold text-light-on-primary-container'
-                    : 'text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface dark:hover:bg-dark-surface'
+                    ? 'bg-accent-gold text-light-on-primary-container shadow-xs scale-[1.02]'
+                    : 'bg-light-surface/65 dark:bg-dark-surface/65 text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface dark:hover:bg-dark-surface hover:border-accent-gold/50'
                 } disabled:opacity-30 disabled:pointer-events-none`}
               >
                 {t.icon}
@@ -1187,7 +1256,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             type="button"
             onPointerDown={keepFocus}
             onClick={() => scrollByAmount(180)}
-            className="w-8 h-8 inline-flex items-center justify-center rounded-full shrink-0 hover:bg-light-surface dark:hover:bg-dark-surface"
+            className="w-9 h-9 inline-flex items-center justify-center rounded-full shrink-0 hover:bg-light-surface dark:hover:bg-dark-surface"
           >
             {isSideDock ? (
               <ArrowDown className="w-4 h-4" />
@@ -1203,8 +1272,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               aria-hidden="true"
               className={
                 isSideDock
-                  ? 'w-5 h-px bg-light-outline-variant/50 dark:bg-dark-outline-variant/50 my-0.5 shrink-0'
-                  : 'w-px h-5 bg-light-outline-variant/50 dark:bg-dark-outline-variant/50 mx-0.5 shrink-0'
+                  ? 'w-6 h-px bg-light-outline-variant/55 dark:bg-dark-outline-variant/55 my-0.5 shrink-0'
+                  : 'w-px h-6 bg-light-outline-variant/55 dark:bg-dark-outline-variant/55 mx-0.5 shrink-0'
               }
             />
 
@@ -1212,8 +1281,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               type="button"
               title="Cambiar posición de la barra"
               onPointerDown={keepFocus}
+              onPointerEnter={() => setHoveredLabel('Posición de la barra')}
+              onPointerLeave={() => setHoveredLabel(null)}
               onClick={cycleDockMode}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-full shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface"
+              className="w-10 h-10 inline-flex items-center justify-center rounded-full shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface"
             >
               <Columns2 className="w-4 h-4" />
             </button>
@@ -1223,8 +1294,12 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                 type="button"
                 title={expanded ? 'Compactar' : 'Expandir'}
                 onPointerDown={keepFocus}
+                onPointerEnter={() =>
+                  setHoveredLabel(expanded ? 'Compactar barra' : 'Expandir barra')
+                }
+                onPointerLeave={() => setHoveredLabel(null)}
                 onClick={() => setExpanded((v) => !v)}
-                className="w-9 h-9 inline-flex items-center justify-center rounded-full shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface"
+                className="w-10 h-10 inline-flex items-center justify-center rounded-full shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface"
               >
                 {expanded ? (
                   <Rows2 className="w-4 h-4" />
@@ -1238,8 +1313,10 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               type="button"
               title="Configurar herramientas de este estado"
               onPointerDown={keepFocus}
+              onPointerEnter={() => setHoveredLabel('Personalizar barra')}
+              onPointerLeave={() => setHoveredLabel(null)}
               onClick={() => setManageOpen((v) => !v)}
-              className={`w-9 h-9 inline-flex items-center justify-center rounded-full shrink-0 transition-colors ${
+              className={`w-10 h-10 inline-flex items-center justify-center rounded-full shrink-0 transition-colors ${
                 manageOpen
                   ? 'bg-accent-gold text-light-on-primary-container'
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface dark:hover:bg-dark-surface'

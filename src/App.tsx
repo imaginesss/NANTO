@@ -152,6 +152,7 @@ export default function App() {
   });
 
   const [activeSection, setActiveSection] = useState<SectionId>('inicio');
+  const [sectionHistory, setSectionHistory] = useState<SectionId[]>([]);
   const [editorTab, setEditorTab] = useState<EditorTab>('Escribir');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -275,11 +276,35 @@ export default function App() {
   };
 
   const navigate = useCallback((section: SectionId) => {
-    setActiveSection(section);
+    setActiveSection((prev) => {
+      if (prev !== section) {
+        setSectionHistory((hist) => [...hist.slice(-19), prev]);
+      }
+      return section;
+    });
     if (section !== 'editor') {
       setEditorFocused(false);
     }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  const goBackSection = useCallback(() => {
+    setSectionHistory((hist) => {
+      if (hist.length === 0) return hist;
+      const nextHist = [...hist];
+      let target = nextHist.pop();
+      while (target === 'ia' && nextHist.length > 0) {
+        target = nextHist.pop();
+      }
+      if (target && target !== 'ia') {
+        setActiveSection(target);
+        if (target !== 'editor') {
+          setEditorFocused(false);
+        }
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      }
+      return nextHist;
+    });
   }, []);
 
   useEffect(() => {
@@ -706,6 +731,8 @@ export default function App() {
               data={data}
               currentProject={currentProject}
               currentChapter={currentChapter}
+              previousSection={sectionHistory[sectionHistory.length - 1]}
+              onBack={goBackSection}
               onNavigate={navigate}
             />
           )}

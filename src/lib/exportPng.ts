@@ -69,14 +69,13 @@ export async function exportChapterToPng(
     .map((block) => block.img)
     .filter((img): img is string => Boolean(img && img.trim()));
 
-  // Caso 1: Capítulo con viñetas / ilustraciones
   if (imageSources.length > 0) {
     const loadedImgs: HTMLImageElement[] = [];
     for (const src of imageSources) {
       try {
         loadedImgs.push(await loadImage(src));
       } catch {
-        // Si una viñeta externa falla por CORS o ruta, continuamos con las demás
+        // Ignora viñetas externas no accesibles por CORS
       }
     }
 
@@ -120,7 +119,6 @@ export async function exportChapterToPng(
     }
   }
 
-  // Caso 2: Capítulo de texto (exporta una página limpia en PNG)
   const width = 1080;
   const paddingX = 72;
   const paddingY = 72;

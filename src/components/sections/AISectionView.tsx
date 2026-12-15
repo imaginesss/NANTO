@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import {
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { NantoData, Project, SectionId } from '../../types/nanto';
+import { countWords } from '../../lib/nantoUtils';
 
 interface AiMessage {
   id: string;
@@ -30,9 +31,9 @@ export interface AISectionViewProps {
 const API_KEY_STORAGE_KEY = 'nanto_gemini_api_key_v1';
 const MODEL_CANDIDATES = ['gemini-3.8-flash', 'gemini-2.5-flash'];
 
-function extractResponseText(response: unknown): string {
-  if (!response || typeof response !== 'object') return '';
-  const r = response as {
+function extractChunkText(chunk: unknown): string {
+  if (!chunk || typeof chunk !== 'object') return '';
+  const r = chunk as {
     text?: string | (() => string);
     candidates?: Array<{
       content?: {
@@ -41,21 +42,16 @@ function extractResponseText(response: unknown): string {
     }>;
   };
 
-  if (typeof r.text === 'string' && r.text.trim()) {
-    return r.text.trim();
-  }
+  if (typeof r.text === 'string') return r.text;
   if (typeof r.text === 'function') {
     const fnText = r.text();
-    if (typeof fnText === 'string' && fnText.trim()) return fnText.trim();
+    if (typeof fnText === 'string') return fnText;
   }
 
-  const partsText = (r.candidates || [])
+  return (r.candidates || [])
     .flatMap((c) => c.content?.parts || [])
     .map((p) => p.text || '')
-    .join('')
-    .trim();
-
-  return partsText;
+    .join('');
 }
 
 function isDemandError(err: unknown): boolean {
@@ -71,6 +67,205 @@ function isDemandError(err: unknown): boolean {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Construye el contexto global de NANTO (todas las obras, capítulos, personajes,
+ * lugares y eventos) para que la IA tenga acceso real al universo del autor.
+ */
+function buildNantoContext(
+  data?: NantoData,
+  activeProject?: Project | null
+): string {
+  const sections: string[] = [
+    'Eres el asistente creativo de NANTO. Responde en español, de forma directa y clara.',
+    'Tienes acceso al catálogo completo de obras y elementos del autor que se listan abajo. Úsalos siempre que te pregunte por sus historias, capítulos, personajes, lugares o eventos.',
+  ];
+
+  if (data?.p && data.p.length > 0) {
+    const worksSummary = data.p
+      .map((proj, idx) => {
+        const isCurrent =
+          activeProject &&
+          (proj === activeProject ||
+            (proj.id && proj.id === activeProject.id) ||
+            idx === data.cur);
+        const totalWords = (proj.c || []).reduce(
+          (sum, ch) => sum + countWords(ch.x || ''),
+          0
+        );
+        const chaptersList = (proj.c || [])
+          .slice(0, 12)
+          .map(
+            (ch, cIdx) =>
+              `Cap. ${cIdx + 1}: "${ch.t || 'Sin título'}" (${ch.s || 'Borrador'})`
+          )
+          .join('; ');
+        const synopsis = proj.s?.trim()
+          ? ` | Sinopsis: ${proj.s.trim().slice(0, 260)}`
+          : '';
+        return `${idx + 1}. "${proj.t || 'Sin título'}"${
+          isCurrent ? ' [OBRA ACTIVA]' : ''
+        } — ${proj.k || 'Novela'}${proj.g ? ` / ${proj.g}` : ''} | Estado: ${
+          proj.st || 'En progreso'
+        } | ${proj.c?.length || 0} capítulos, ${totalWords} palabras${synopsis}${
+          chaptersList ? ` | Capítulos: ${chaptersList}` : ''
+        }`;
+      })
+      .join('\n');
+
+    sections.push(`=== TODAS LAS OBRAS (${data.p.length}) ===\n${worksSummary}`);
+  } else if (activeProject) {
+    sections.push(
+      `=== OBRA ACTIVA ===\n"${activeProject.t || 'Sin título'}" (${
+        activeProject.k || 'Novela'
+      })${activeProject.s ? ` | Sinopsis: ${activeProject.s}` : ''}`
+    );
+  }
+
+  const chars = data?.x?.personajes || [];
+  if (chars.length > 0) {
+    const names = chars
+      .map((c) => {
+        const name = c.v?.Nombre?.trim();
+        const role = c.v?.Rol?.trim();
+        if (!name) return '';
+        return role ? `${name} (${role})` : name;
+      })
+      .filter(Boolean)
+      .slice(0, 40);
+    if (names.length > 0) {
+      sections.push(`=== PERSONAJES ===\n${names.join(', ')}`);
+    }
+  }
+
+  const places = data?.x?.universos || [];
+  if (places.length > 0) {
+    const placeNames = places
+      .map((u) => u.v?.Nombre?.trim())
+      .filter(Boolean)
+      .slice(0, 30);
+    if (placeNames.length > 0) {
+      sections.push(`=== LUGARES / UNIVERSOS ===\n${placeNames.join(', ')}`);
+    }
+  }
+
+  const events = data?.x?.planificacion || [];
+  if (events.length > 0) {
+    const eventNames = events
+      .map((ev) => ev.v?.Título?.trim() || ev.v?.Nombre?.trim())
+      .filter(Boolean)
+      .slice(0, 25);
+    if (eventNames.length > 0) {
+      sections.push(`=== EVENTOS / PLANIFICACIÓN ===\n${eventNames.join(', ')}`);
+    }
+  }
+
+  return sections.join('\n\n');
+}
+
+/**
+ * Renderiza Markdown básico (negritas **texto**, cursivas *texto*, `código`,
+ * encabezados # / ## / ### y viñetas) sin mostrar asteriscos crudos.
+ */
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const tokenRegex = /(\*\*[^*]+\*\*|\*[^*\n]+\*|_[^_\n]+_|`[^`]+`)/g;
+  const parts = text.split(tokenRegex);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (
+      ((part.startsWith('*') && part.endsWith('*')) ||
+        (part.startsWith('_') && part.endsWith('_'))) &&
+      part.length > 2
+    ) {
+      return (
+        <em key={idx} className="italic">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="px-1 py-0.5 rounded bg-black/10 dark:bg-white/10 font-mono text-[0.9em]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function renderFormattedText(raw: string): React.ReactNode {
+  const lines = raw.split('\n');
+  return (
+    <div className="flex flex-col gap-1.5">
+      {lines.map((line, i) => {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          return <div key={i} className="h-1.5" />;
+        }
+        if (trimmed.startsWith('### ')) {
+          return (
+            <h4 key={i} className="font-semibold text-sm mt-1">
+              {renderInlineMarkdown(trimmed.slice(4))}
+            </h4>
+          );
+        }
+        if (trimmed.startsWith('## ')) {
+          return (
+            <h3 key={i} className="font-headline font-semibold text-base mt-1">
+              {renderInlineMarkdown(trimmed.slice(3))}
+            </h3>
+          );
+        }
+        if (trimmed.startsWith('# ')) {
+          return (
+            <h2 key={i} className="font-headline font-semibold text-lg mt-1">
+              {renderInlineMarkdown(trimmed.slice(2))}
+            </h2>
+          );
+        }
+        const bulletMatch = trimmed.match(/^[-*•]\s+(.*)$/);
+        if (bulletMatch) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-1">
+              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-accent-gold shrink-0" />
+              <div className="flex-1 min-w-0">
+                {renderInlineMarkdown(bulletMatch[1])}
+              </div>
+            </div>
+          );
+        }
+        const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+        if (numMatch) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-1">
+              <span className="font-mono text-xs font-semibold text-accent-gold mt-0.5 shrink-0">
+                {numMatch[1]}.
+              </span>
+              <div className="flex-1 min-w-0">
+                {renderInlineMarkdown(numMatch[2])}
+              </div>
+            </div>
+          );
+        }
+        return (
+          <p key={i} className="leading-relaxed">
+            {renderInlineMarkdown(line)}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 export const AISectionView: React.FC<AISectionViewProps> = ({
   data,
@@ -98,6 +293,11 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const threadEndRef = useRef<HTMLDivElement>(null);
+
+  const systemContext = useMemo(
+    () => buildNantoContext(data, activeProject),
+    [data, activeProject]
+  );
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -138,49 +338,55 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
     }
   };
 
-  const callGeminiWithRetry = async (
+  const streamGeminiResponse = async (
     key: string,
-    userPrompt: string
-  ): Promise<{ text: string; modelUsed: string }> => {
+    userPrompt: string,
+    assistantId: string
+  ): Promise<string> => {
     const ai = new GoogleGenAI({ apiKey: key });
-    const contextHeader = activeProject?.t
-      ? `Obra activa: "${activeProject.t}" (${activeProject.k || 'Novela'}${
-          activeProject.g ? `, ${activeProject.g}` : ''
-        }).\n`
-      : '';
-
-    const fullContents = `${contextHeader}Consulta del autor:\n${userPrompt}`;
     let lastError: unknown = null;
 
     for (const modelName of MODEL_CANDIDATES) {
-      const maxAttempts = 3;
+      const maxAttempts = 2;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
-          if (attempt > 1) {
-            setStatusNote(
-              `Alta demanda en ${modelName}, reintentando (${attempt}/${maxAttempts})…`
-            );
-          } else {
-            setStatusNote(`Consultando ${modelName}…`);
-          }
+          setStatusNote(
+            attempt > 1
+              ? `Reintentando con ${modelName}…`
+              : `Respondiendo con ${modelName}…`
+          );
 
-          const response = await ai.models.generateContent({
+          const stream = await ai.models.generateContentStream({
             model: modelName,
-            contents: fullContents,
+            contents: userPrompt,
+            config: {
+              systemInstruction: systemContext,
+            },
           });
 
-          const parsedText = extractResponseText(response);
-          if (!parsedText) {
+          let accumulated = '';
+          for await (const chunk of stream) {
+            const piece = extractChunkText(chunk);
+            if (!piece) continue;
+            accumulated += piece;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId ? { ...m, text: accumulated } : m
+              )
+            );
+          }
+
+          if (!accumulated.trim()) {
             throw new Error(
               'La IA respondió vacía. Intenta reformular tu pregunta.'
             );
           }
 
-          return { text: parsedText, modelUsed: modelName };
+          return modelName;
         } catch (err) {
           lastError = err;
           if (isDemandError(err) && attempt < maxAttempts) {
-            await sleep(attempt * 1800);
+            await sleep(1400);
             continue;
           }
           break;
@@ -204,29 +410,31 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
         return;
       }
 
+      const now = Date.now();
       const userMsg: AiMessage = {
-        id: `${Date.now()}-u`,
+        id: `${now}-u`,
         role: 'user',
         text: textToSend,
       };
+      const assistantId = `${now}-a`;
+      const placeholderMsg: AiMessage = {
+        id: assistantId,
+        role: 'assistant',
+        text: '',
+      };
 
-      setMessages((prev) => [...prev, userMsg]);
+      setMessages((prev) => [...prev, userMsg, placeholderMsg]);
       if (!customPrompt) setPrompt('');
       setLoading(true);
       setStatusNote('Conectando con Gemini…');
 
       try {
-        const { text, modelUsed } = await callGeminiWithRetry(
+        const modelUsed = await streamGeminiResponse(
           apiKey.trim(),
-          textToSend
+          textToSend,
+          assistantId
         );
-        const aiMsg: AiMessage = {
-          id: `${Date.now()}-a`,
-          role: 'assistant',
-          text,
-        };
-        setMessages((prev) => [...prev, aiMsg]);
-        setStatusNote(`Respondido con ${modelUsed}`);
+        setStatusNote(`Listo · ${modelUsed}`);
       } catch (err) {
         const rawMsg =
           err instanceof Error ? err.message : 'Error desconocido al consultar.';
@@ -234,21 +442,17 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
           ? 'El modelo reporta alta demanda o límite de peticiones en este momento. Espera unos segundos y vuelve a intentar.'
           : rawMsg;
 
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `${Date.now()}-err`,
-            role: 'assistant',
-            text: friendly,
-            isError: true,
-          },
-        ]);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId ? { ...m, text: friendly, isError: true } : m
+          )
+        );
         setStatusNote('Error en la consulta');
       } finally {
         setLoading(false);
       }
     },
-    [apiKey, loading, prompt, activeProject]
+    [apiKey, loading, prompt, systemContext]
   );
 
   const handleCopy = (msg: AiMessage) => {
@@ -257,12 +461,14 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
     setTimeout(() => setCopiedId(null), 1500);
   };
 
+  const worksCount = data?.p?.length || (activeProject ? 1 : 0);
+
   const quickPrompts = [
+    '¿Qué obras tengo guardadas y cuál es su estado?',
     activeProject?.t
       ? `Dame 3 ideas de escena para "${activeProject.t}"`
       : 'Dame 3 ideas de escena para un capítulo',
     'Ayúdame a pulir un diálogo con tensión',
-    'Revisa posibles incoherencias en mi trama',
   ];
 
   return (
@@ -287,11 +493,12 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
                 Centro de IA
               </h1>
             </div>
-            {activeProject?.t && (
-              <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                Obra: {activeProject.t}
-              </p>
-            )}
+            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+              {worksCount > 0
+                ? `${worksCount} ${worksCount === 1 ? 'obra' : 'obras'} conectadas`
+                : 'Sin obras aún'}
+              {activeProject?.t ? ` · Activa: ${activeProject.t}` : ''}
+            </p>
           </div>
         </div>
 
@@ -357,11 +564,11 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
         {messages.length === 0 && !loading ? (
           <div className="my-auto py-8 flex flex-col items-center text-center gap-3">
             <p className="font-headline text-xl">
-              ¿En qué te ayudo con tu historia?
+              ¿En qué te ayudo con tus historias?
             </p>
             <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
-              Pide ideas de escenas, diálogos, lluvia de nombres o revisión de
-              ritmo.
+              Ya tiene acceso a tus obras, capítulos, personajes, lugares y
+              eventos.
             </p>
             <div className="flex flex-wrap justify-center gap-2 pt-1">
               {quickPrompts.map((qp) => (
@@ -388,9 +595,18 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
                     : 'self-start max-w-[92%] bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface dark:text-dark-on-surface'
               }`}
             >
-              <div className="whitespace-pre-wrap break-words">{msg.text}</div>
+              {msg.role === 'assistant' && !msg.text && loading ? (
+                <div className="inline-flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <RotateCcw className="w-3.5 h-3.5 animate-spin text-accent-gold" />
+                  <span>{statusNote || 'Escribiendo…'}</span>
+                </div>
+              ) : msg.role === 'assistant' && !msg.isError ? (
+                <div className="break-words">{renderFormattedText(msg.text)}</div>
+              ) : (
+                <div className="whitespace-pre-wrap break-words">{msg.text}</div>
+              )}
 
-              {msg.role === 'assistant' && !msg.isError && (
+              {msg.role === 'assistant' && !msg.isError && msg.text && !loading && (
                 <div className="flex justify-end pt-1">
                   <button
                     type="button"
@@ -413,13 +629,6 @@ export const AISectionView: React.FC<AISectionViewProps> = ({
               )}
             </div>
           ))
-        )}
-
-        {loading && (
-          <div className="self-start inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            <RotateCcw className="w-3.5 h-3.5 animate-spin text-accent-gold" />
-            <span>{statusNote || 'Generando respuesta…'}</span>
-          </div>
         )}
 
         <div ref={threadEndRef} />

@@ -1,8 +1,6 @@
-
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Camera,
   Check,
   Clock,
   Eraser,
@@ -64,7 +62,7 @@ interface DrawPoint {
 
 interface BarcodeDetectorLike {
   detect: (
-    source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap
+    source: HTMLCanvasElement | ImageBitmap
   ) => Promise<Array<{ rawValue?: string }>>;
 }
 
@@ -72,6 +70,8 @@ const BRUSHES_STORAGE_KEY = 'nanto_ibis_brushes_v2';
 const RENTALS_STORAGE_KEY = 'nanto_brush_rentals_3d_v1';
 const RECENT_COLORS_KEY = 'nanto_ibis_recent_colors_v1';
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+const MAX_ZOOM_SCALE = 32;
+const MIN_ZOOM_SCALE = 0.25;
 const CANVAS_W = 1024;
 const CANVAS_H = 1024;
 const MAX_HISTORY = 12;
@@ -208,15 +208,17 @@ function formatRemaining(expiresAt: number, now: number): string {
 }
 
 function parseQrBrushPayload(rawPayload: string, fallbackName?: string): CustomBrush {
-  const trimmed = rawPayload.trim();
+  const trimmed = String(rawPayload || '').trim().slice(0, 300);
   try {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
     const name =
       String(
         parsed.name || parsed.title || parsed.brushName || fallbackName || 'Pincel QR ibisPaint'
-      ).trim() || 'Pincel QR ibisPaint';
+      )
+        .trim()
+        .slice(0, 40) || 'Pincel QR ibisPaint';
     return {
-      id: `qr-${Date.now()}`,
+      id: `qr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,
       category: 'Importado',
       size: Math.min(85, Math.max(2, Number(parsed.size) || 14)),
@@ -233,7 +235,7 @@ function parseQrBrushPayload(rawPayload: string, fallbackName?: string): CustomB
       fallbackName ||
       'Pincel QR ibisPaint';
     return {
-      id: `qr-${Date.now()}`,
+      id: `qr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: cleanLabel,
       category: 'Importado',
       size: 14,
@@ -257,8 +259,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const transformRef = useRef<HTMLDivElement | null>(null);
   const svBoxRef = useRef<HTMLDivElement | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const qrImageInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -275,7 +275,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch {
-      // ignora errores
+      // ignora errores de almacenamiento
     }
     return DEFAULT_BRUSHES;
   });
@@ -299,7 +299,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         if (Array.isArray(arr) && arr.length > 0) return arr;
       }
     } catch {
-      // ignora errores
+      return ['#141416', '#E53935', '#1E88E5', '#43A047', '#FDD835'];
     }
     return ['#141416', '#E53935', '#1E88E5', '#43A047', '#FDD835'];
   });
@@ -324,7 +324,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
   const [qrImportModalOpen, setQrImportModalOpen] = useState<boolean>(false);
   const [qrRawInput, setQrRawInput] = useState<string>('');
-  const [cameraActive, setCameraActive] = useState<boolean>(false);
+  const [isReadingQr, setIsReadingQr] = useState<boolean>(false);
 
   const [pendingAdBrush, setPendingAdBrush] = useState<CustomBrush | null>(null);
   const [adSecondsLeft, setAdSecondsLeft] = useState<number>(0);
@@ -383,26 +383,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     [rentals, nowMs]
   );
 
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    setCameraActive(false);
-  }, []);
-
-  useEffect(() => {
-    if (!qrImportModalOpen) {
-      stopCamera();
-    }
-  }, [qrImportModalOpen, stopCamera]);
-
-  useEffect(() => {
-    return () => {
-      stopCamera();
-    };
-  }, [stopCamera]);
-
   const commitColor = useCallback((nextHex: string) => {
     const clean = nextHex.toUpperCase();
     setColor(clean);
@@ -420,18 +400,31 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     }
   }, [recentColors]);
 
-  const applyTransformNow = useCallback((updateZoomText = false) => {
-    const el = transformRef.current;
-    const { scale, x, y } = viewRef.current;
-    if (el) {
-      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(
-        1
-      )}px, 0) scale(${scale.toFixed(3)})`;
-    }
-    if (updateZoomText) {
-      setZoomPercent(Math.round(scale * 100));
-    }
+  const syncCanvasSmoothing = useCallback((scale: number) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d', { willReadFrequently: true });
+    if (!ctx || !canvas) return;
+    const crisp = scale >= 4;
+    ctx.imageSmoothingEnabled = !crisp;
+    canvas.style.imageRendering = crisp ? 'pixelated' : 'auto';
   }, []);
+
+  const applyTransformNow = useCallback(
+    (updateZoomText = false) => {
+      const el = transformRef.current;
+      const { scale, x, y } = viewRef.current;
+      if (el) {
+        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(
+          1
+        )}px, 0) scale(${scale.toFixed(4)})`;
+      }
+      syncCanvasSmoothing(scale);
+      if (updateZoomText) {
+        setZoomPercent(Math.round(scale * 100));
+      }
+    },
+    [syncCanvasSmoothing]
+  );
 
   useEffect(() => {
     try {
@@ -469,70 +462,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [pendingAdBrush, adSecondsLeft]);
-
-  useEffect(() => {
-    if (!cameraActive) return;
-    let cancelled = false;
-    let rafId = 0;
-
-    const startScan = async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
-
-        const DetectorCtor = (
-          window as unknown as {
-            BarcodeDetector?: new (opts?: { formats?: string[] }) => BarcodeDetectorLike;
-          }
-        ).BarcodeDetector;
-
-        if (!DetectorCtor) return;
-        const detector = new DetectorCtor({ formats: ['qr_code'] });
-
-        const tick = async () => {
-          if (cancelled) return;
-          if (videoRef.current && videoRef.current.readyState >= 2) {
-            try {
-              const found = await detector.detect(videoRef.current);
-              const valFound = found[0]?.rawValue;
-              if (valFound) {
-                const created = parseQrBrushPayload(valFound);
-                setBrushes((prev) => [created, ...prev]);
-                setQrImportModalOpen(false);
-                stopCamera();
-                setPendingAdBrush(created);
-                setAdSecondsLeft(4);
-                return;
-              }
-            } catch {
-              // sigue intentando
-            }
-          }
-          rafId = window.requestAnimationFrame(() => void tick());
-        };
-        rafId = window.requestAnimationFrame(() => void tick());
-      } catch {
-        setCameraActive(false);
-        setStatusMsg('Sube la foto del QR o pega el código.');
-      }
-    };
-
-    void startScan();
-    return () => {
-      cancelled = true;
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [cameraActive, stopCamera]);
 
   const syncHistory = () => {
     setCanUndo(historyRef.current.length > 1);
@@ -616,20 +545,27 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   };
 
   const handleCreateBrushFromQrText = () => {
-    if (!qrRawInput.trim()) return;
-    const created = parseQrBrushPayload(qrRawInput);
-    setBrushes((prev) => [created, ...prev]);
-    setQrRawInput('');
-    setQrImportModalOpen(false);
-    stopCamera();
-    setPendingAdBrush(created);
-    setAdSecondsLeft(4);
+    try {
+      const text = qrRawInput.trim();
+      if (!text) return;
+      const created = parseQrBrushPayload(text);
+      setBrushes((prev) => [created, ...prev]);
+      setQrRawInput('');
+      setQrImportModalOpen(false);
+      setPendingAdBrush(created);
+      setAdSecondsLeft(4);
+    } catch {
+      setStatusMsg('No se pudo leer el código QR ingresado.');
+      setQrImportModalOpen(false);
+    }
   };
 
   const handleQrImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+
+    setIsReadingQr(true);
     const baseName =
       file.name.replace(/\.(png|jpg|jpeg|webp)$/i, '') || 'Pincel QR ibisPaint';
 
@@ -639,30 +575,39 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           BarcodeDetector?: new (opts?: { formats?: string[] }) => BarcodeDetectorLike;
         }
       ).BarcodeDetector;
+
       if (DetectorCtor && typeof createImageBitmap === 'function') {
         const bitmap = await createImageBitmap(file);
         const detector = new DetectorCtor({ formats: ['qr_code'] });
         const results = await detector.detect(bitmap);
-        if (results[0]?.rawValue) {
+        if (typeof bitmap.close === 'function') bitmap.close();
+
+        if (results && results[0]?.rawValue) {
           const created = parseQrBrushPayload(results[0].rawValue, baseName);
           setBrushes((prev) => [created, ...prev]);
           setQrImportModalOpen(false);
-          stopCamera();
           setPendingAdBrush(created);
           setAdSecondsLeft(4);
+          setIsReadingQr(false);
           return;
         }
       }
     } catch {
-      // ignora si no decodifica QR en imagen
+      // ignora si no hay decodificador nativo
     }
 
-    const created = parseQrBrushPayload(baseName, baseName);
-    setBrushes((prev) => [created, ...prev]);
-    setQrImportModalOpen(false);
-    stopCamera();
-    setPendingAdBrush(created);
-    setAdSecondsLeft(4);
+    try {
+      const created = parseQrBrushPayload(baseName, baseName);
+      setBrushes((prev) => [created, ...prev]);
+      setQrImportModalOpen(false);
+      setPendingAdBrush(created);
+      setAdSecondsLeft(4);
+    } catch {
+      setStatusMsg('Intenta de nuevo o pega el código del QR.');
+      setQrImportModalOpen(false);
+    } finally {
+      setIsReadingQr(false);
+    }
   };
 
   const handleImportBrush = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -680,7 +625,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             parsed.name || parsed.title || file.name.replace(/\.json$/i, '')
           ).trim() || 'Pincel ibisPaint';
         const brush: CustomBrush = {
-          id: `imp-${Date.now()}`,
+          id: `imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           name,
           category: 'Importado',
           size: Number(parsed.size) || 12,
@@ -700,33 +645,23 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         return;
       }
 
-      if (file.type.startsWith('image/')) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const url = typeof reader.result === 'string' ? reader.result : '';
-          if (!url) return;
-          const name =
-            file.name.replace(/\.(png|jpg|jpeg|webp)$/i, '') ||
-            'Punta ibisPaint';
-          const brush: CustomBrush = {
-            id: `tip-${Date.now()}`,
-            name,
-            category: 'Importado',
-            size: 24,
-            opacity: 1,
-            spacing: 0.18,
-            hardness: 0.7,
-            stabilizer: 0.1,
-            tipImageUrl: url,
-            requiresAd3Days: true,
-            source: 'image-tip',
-          };
-          setBrushes((prev) => [brush, ...prev]);
-          setPendingAdBrush(brush);
-          setAdSecondsLeft(4);
-        };
-        reader.readAsDataURL(file);
-      }
+      const name =
+        file.name.replace(/\.(png|jpg|jpeg|webp)$/i, '') || 'Pincel ibisPaint';
+      const brush: CustomBrush = {
+        id: `tip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        category: 'Importado',
+        size: 24,
+        opacity: 1,
+        spacing: 0.18,
+        hardness: 0.7,
+        stabilizer: 0.1,
+        requiresAd3Days: true,
+        source: 'image-tip',
+      };
+      setBrushes((prev) => [brush, ...prev]);
+      setPendingAdBrush(brush);
+      setAdSecondsLeft(4);
     } catch {
       setStatusMsg('No se pudo leer el archivo.');
     }
@@ -912,19 +847,24 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           y: (t0.clientY + t1.clientY) / 2,
         };
         const nextScale = Math.min(
-          5,
+          MAX_ZOOM_SCALE,
           Math.max(
-            0.4,
+            MIN_ZOOM_SCALE,
             pinchRef.current.startScale * (curDist / pinchRef.current.startDist)
           )
         );
+        const scaleRatio = nextScale / pinchRef.current.startScale;
         viewRef.current = {
           scale: nextScale,
           x:
-            pinchRef.current.startView.x +
+            curMid.x -
+            (pinchRef.current.startMid.x - pinchRef.current.startView.x) *
+              scaleRatio +
             (curMid.x - pinchRef.current.startMid.x),
           y:
-            pinchRef.current.startView.y +
+            curMid.y -
+            (pinchRef.current.startMid.y - pinchRef.current.startView.y) *
+              scaleRatio +
             (curMid.y - pinchRef.current.startMid.y),
         };
         applyTransformNow(false);
@@ -1517,7 +1457,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       )}
 
       {qrImportModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-3.5 shadow-xl">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold flex items-center gap-1.5">
@@ -1526,10 +1466,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  stopCamera();
-                  setQrImportModalOpen(false);
-                }}
+                onClick={() => setQrImportModalOpen(false)}
                 className="p-1 rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
               >
                 <X className="w-4 h-4" />
@@ -1537,69 +1474,45 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             </div>
 
             <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Escanea el QR de ibisPaint, sube su captura o pega su código. Tras ver el anuncio dura <strong>3 días</strong>.
+              Sube la captura del QR de ibisPaint o pega su enlace/código. Tras ver el anuncio dura <strong>3 días</strong>.
             </p>
 
-            {cameraActive && (
-              <div className="rounded-2xl overflow-hidden border border-accent-gold/50 bg-black">
-                <video
-                  ref={videoRef}
-                  playsInline
-                  muted
-                  className="w-full h-44 object-cover"
-                />
-              </div>
-            )}
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCameraActive((c) => !c)}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold"
-              >
-                <Camera className="w-3.5 h-3.5" />
-                <span>{cameraActive ? 'Detener cámara' : 'Escanear QR'}</span>
-              </button>
-
-              <input
-                ref={qrImageInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => void handleQrImageUpload(e)}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => qrImageInputRef.current?.click()}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs font-medium"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Foto QR</span>
-              </button>
-            </div>
+            <input
+              ref={qrImageInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => void handleQrImageUpload(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={isReadingQr}
+              onClick={() => qrImageInputRef.current?.click()}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold disabled:opacity-50"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{isReadingQr ? 'Leyendo imagen QR...' : 'Seleccionar imagen de QR'}</span>
+            </button>
 
             <input
               type="text"
               value={qrRawInput}
               onChange={(e) => setQrRawInput(e.target.value)}
-              placeholder='Ej: {"name":"Pluma G ibis","size":12,"opacity":1}'
+              placeholder="O pega enlace / JSON del QR de ibisPaint"
               className="w-full px-3 py-2 rounded-xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs"
             />
 
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  stopCamera();
-                  setQrImportModalOpen(false);
-                }}
+                onClick={() => setQrImportModalOpen(false)}
                 className="px-3.5 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs"
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                disabled={!qrRawInput.trim()}
+                disabled={!qrRawInput.trim() || isReadingQr}
                 onClick={handleCreateBrushFromQrText}
                 className="px-4 py-1.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold disabled:opacity-40"
               >
@@ -1611,7 +1524,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       )}
 
       {pendingAdBrush && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-4 text-center shadow-xl">
             <div className="mx-auto w-11 h-11 rounded-2xl bg-accent-gold/20 text-accent-gold inline-flex items-center justify-center">
               <Sparkles className="w-5 h-5" />

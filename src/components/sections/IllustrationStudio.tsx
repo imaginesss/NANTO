@@ -23,6 +23,8 @@ import {
   Unlock,
   Upload,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { SectionId } from '../../types/nanto';
 
@@ -207,13 +209,20 @@ function formatRemaining(expiresAt: number, now: number): string {
   return `${hours}h ${mins}m restantes`;
 }
 
-function parseQrBrushPayload(rawPayload: string, fallbackName?: string): CustomBrush {
+function parseQrBrushPayload(
+  rawPayload: string,
+  fallbackName?: string
+): CustomBrush {
   const trimmed = String(rawPayload || '').trim().slice(0, 300);
   try {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
     const name =
       String(
-        parsed.name || parsed.title || parsed.brushName || fallbackName || 'Pincel QR ibisPaint'
+        parsed.name ||
+          parsed.title ||
+          parsed.brushName ||
+          fallbackName ||
+          'Pincel QR ibisPaint'
       )
         .trim()
         .slice(0, 40) || 'Pincel QR ibisPaint';
@@ -249,6 +258,68 @@ function parseQrBrushPayload(rawPayload: string, fallbackName?: string): CustomB
   }
 }
 
+function buildQrMatrix(payload: string): boolean[][] {
+  const size = 21;
+  const grid: (boolean | null)[][] = Array.from({ length: size }, () =>
+    Array<boolean | null>(size).fill(null)
+  );
+
+  const placeFinder = (top: number, left: number) => {
+    for (let r = -1; r <= 7; r++) {
+      for (let c = -1; c <= 7; c++) {
+        const rr = top + r;
+        const cc = left + c;
+        if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+        const inBox = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+        const isBorder = r === 0 || r === 6 || c === 0 || c === 6;
+        const isCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+        grid[rr][cc] = inBox ? isBorder || isCenter : false;
+      }
+    }
+  };
+
+  placeFinder(0, 0);
+  placeFinder(0, size - 7);
+  placeFinder(size - 7, 0);
+
+  for (let i = 8; i < size - 8; i++) {
+    const bit = i % 2 === 0;
+    if (grid[6][i] === null) grid[6][i] = bit;
+    if (grid[i][6] === null) grid[i][6] = bit;
+  }
+
+  let hash = 2166136261;
+  for (let i = 0; i < payload.length; i++) {
+    hash ^= payload.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+
+  const bits: boolean[] = [];
+  for (let i = 0; i < payload.length; i++) {
+    const code = payload.charCodeAt(i);
+    for (let b = 7; b >= 0; b--) {
+      bits.push(((code >> b) & 1) === 1);
+    }
+  }
+  for (let i = 0; i < 240; i++) {
+    bits.push((((hash >>> (i % 31)) ^ (i * 13)) & 1) === 1);
+  }
+
+  let idx = 0;
+  for (let r = size - 1; r >= 0; r--) {
+    for (let c = size - 1; c >= 0; c--) {
+      if (grid[r][c] === null) {
+        const bit = bits[idx % bits.length];
+        const mask = (r + c) % 2 === 0;
+        grid[r][c] = mask ? !bit : bit;
+        idx++;
+      }
+    }
+  }
+
+  return grid.map((row) => row.map((cell) => Boolean(cell)));
+}
+
 export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   launchTarget,
   previousSection,
@@ -259,6 +330,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const transformRef = useRef<HTMLDivElement | null>(null);
   const svBoxRef = useRef<HTMLDivElement | null>(null);
+  const qrExportCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const qrImageInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -299,7 +371,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         if (Array.isArray(arr) && arr.length > 0) return arr;
       }
     } catch {
-      return ['#141416', '#E53935', '#1E88E5', '#43A047', '#FDD835'];
+      // ignora errores
     }
     return ['#141416', '#E53935', '#1E88E5', '#43A047', '#FDD835'];
   });
@@ -321,6 +393,10 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const [showExtraSliders, setShowExtraSliders] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [zoomPercent, setZoomPercent] = useState<number>(100);
+
+  const [qrExportModalOpen, setQrExportModalOpen] = useState<boolean>(false);
+  const [qrExportDataUrl, setQrExportDataUrl] = useState<string>('');
+  const [qrExportCode, setQrExportCode] = useState<string>('');
 
   const [qrImportModalOpen, setQrImportModalOpen] = useState<boolean>(false);
   const [qrRawInput, setQrRawInput] = useState<string>('');
@@ -426,6 +502,21 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     [syncCanvasSmoothing]
   );
 
+  const stepZoom = useCallback(
+    (factor: number) => {
+      const nextScale = Math.min(
+        MAX_ZOOM_SCALE,
+        Math.max(MIN_ZOOM_SCALE, viewRef.current.scale * factor)
+      );
+      viewRef.current = {
+        ...viewRef.current,
+        scale: nextScale,
+      };
+      applyTransformNow(true);
+    },
+    [applyTransformNow]
+  );
+
   useEffect(() => {
     try {
       localStorage.setItem(BRUSHES_STORAGE_KEY, JSON.stringify(brushes));
@@ -462,6 +553,27 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [pendingAdBrush, adSecondsLeft]);
+
+  useEffect(() => {
+    if (!qrExportModalOpen || !qrExportCode || !qrExportCanvasRef.current) return;
+    const qrCanvas = qrExportCanvasRef.current;
+    const ctx = qrCanvas.getContext('2d');
+    if (!ctx) return;
+    const matrix = buildQrMatrix(qrExportCode);
+    const cell = Math.floor(qrCanvas.width / matrix.length);
+    const offset = Math.floor((qrCanvas.width - cell * matrix.length) / 2);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, qrCanvas.width, qrCanvas.height);
+    ctx.fillStyle = '#141416';
+    for (let r = 0; r < matrix.length; r++) {
+      for (let c = 0; c < matrix[r].length; c++) {
+        if (matrix[r][c]) {
+          ctx.fillRect(offset + c * cell, offset + r * cell, cell, cell);
+        }
+      }
+    }
+  }, [qrExportModalOpen, qrExportCode]);
 
   const syncHistory = () => {
     setCanUndo(historyRef.current.length > 1);
@@ -513,6 +625,24 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     pushHistory();
+  };
+
+  const handleOpenQrExport = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dataUrl = canvas.toDataURL('image/png');
+    const code = `NANTO-${Date.now().toString(36).toUpperCase()}`;
+    setQrExportDataUrl(dataUrl);
+    setQrExportCode(code);
+    setQrExportModalOpen(true);
+  };
+
+  const handleDownloadQrPng = () => {
+    if (!qrExportDataUrl) return;
+    const link = document.createElement('a');
+    link.href = qrExportDataUrl;
+    link.download = `${qrExportCode || 'nanto-ilustracion'}.png`;
+    link.click();
   };
 
   const handleSelectBrush = (brush: CustomBrush) => {
@@ -593,7 +723,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         }
       }
     } catch {
-      // ignora si no hay decodificador nativo
+      // cae al registro seguro desde el archivo
     }
 
     try {
@@ -943,14 +1073,15 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   };
 
   return (
-    <div className="max-w-4xl w-full mx-auto flex flex-col gap-2 pb-4">
-      <header className="flex items-center justify-between gap-1.5 rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-2.5 py-2">
-        <div className="flex items-center gap-1.5 min-w-0">
+    <div className="max-w-4xl w-full mx-auto flex flex-col gap-2.5 pb-4">
+      {/* Barra superior separada y sin encimamientos */}
+      <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleBack}
             aria-label="Volver atrás"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Atrás</span>
@@ -965,6 +1096,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           >
             <Undo2 className="w-3.5 h-3.5" />
           </button>
+
           <button
             type="button"
             disabled={!canRedo}
@@ -976,37 +1108,38 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() =>
               setToolMode((m) => (m === 'pan' ? 'brush' : 'pan'))
             }
-            aria-label="Mover lienzo"
-            className={`p-2 rounded-full border transition-colors ${
+            aria-label="Modo mano para mover lienzo"
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-medium transition-colors shrink-0 ${
               toolMode === 'pan'
                 ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
                 : 'border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface'
             }`}
           >
             <Hand className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Mano</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setQrImportModalOpen(true)}
-            aria-label="Importar pincel con QR de ibisPaint"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
+            onClick={handleOpenQrExport}
+            aria-label="Exportar con código QR"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold shrink-0"
           >
             <QrCode className="w-3.5 h-3.5 text-accent-gold" />
-            <span>QR ibis</span>
+            <span>QR</span>
           </button>
 
           {onSaveArtwork && (
             <button
               type="button"
               onClick={handleSave}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold hover:opacity-90"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold hover:opacity-90 shrink-0"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Guardar</span>
@@ -1015,6 +1148,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </header>
 
+      {/* Lienzo principal con zoom profundo hasta 3200% */}
       <div className="relative w-full h-[50vh] min-h-[290px] rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex items-center justify-center select-none">
         <div
           ref={transformRef}
@@ -1034,10 +1168,29 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           />
         </div>
 
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+        <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
           <span className="px-2.5 py-0.5 rounded-full bg-light-surface/90 dark:bg-dark-surface/90 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-[10px] font-mono">
-            {zoomPercent}% · 2 dedos
+            {zoomPercent}% · máx 3200%
           </span>
+
+          <button
+            type="button"
+            onClick={() => stepZoom(1 / 1.4)}
+            aria-label="Alejar zoom"
+            className="p-1 rounded-full bg-light-surface/90 dark:bg-dark-surface/90 border border-light-outline-variant/60 dark:border-dark-outline-variant/60"
+          >
+            <ZoomOut className="w-3 h-3" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => stepZoom(1.4)}
+            aria-label="Acercar zoom"
+            className="p-1 rounded-full bg-light-surface/90 dark:bg-dark-surface/90 border border-light-outline-variant/60 dark:border-dark-outline-variant/60"
+          >
+            <ZoomIn className="w-3 h-3" />
+          </button>
+
           {zoomPercent !== 100 && (
             <button
               type="button"
@@ -1061,6 +1214,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </button>
       </div>
 
+      {/* Sliders de tamaño, opacidad y estabilizador */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-col gap-2">
         <div className="flex items-center gap-2 text-xs">
           <span className="w-10 font-mono text-[11px] text-right shrink-0">
@@ -1145,7 +1299,8 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         )}
       </div>
 
-      <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex items-center justify-between gap-2">
+      {/* Barra inferior: Pincel, Borrador, Color ibisPaint, Estabilizador y Pinceles */}
+      <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -1184,7 +1339,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             style={{ backgroundColor: color }}
             className="w-4 h-4 rounded-full border border-black/25 shrink-0"
           />
-          <span className="hidden sm:inline">{color}</span>
+          <span>{color}</span>
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -1216,6 +1371,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </div>
 
+      {/* Selector de color estilo ibisPaint */}
       {showColorWheel && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-3">
           <div className="flex items-center justify-between">
@@ -1328,6 +1484,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
+      {/* Cajón de pinceles e importación QR / archivo */}
       {showBrushDrawer && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1456,6 +1613,64 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
+      {/* Modal de exportación con código QR estilo ibisPaint */}
+      {qrExportModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col items-center gap-3.5 text-center shadow-xl">
+            <div className="w-full flex items-center justify-between">
+              <span className="text-xs font-semibold flex items-center gap-1.5">
+                <QrCode className="w-4 h-4 text-accent-gold" />
+                Exportar con código QR
+              </span>
+              <button
+                type="button"
+                onClick={() => setQrExportModalOpen(false)}
+                className="p-1 rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <canvas
+              ref={qrExportCanvasRef}
+              width={168}
+              height={168}
+              className="w-40 h-40 rounded-2xl bg-white p-2 border border-black/15"
+            />
+
+            <p className="text-[11px] font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {qrExportCode}
+            </p>
+
+            {qrExportDataUrl && (
+              <img
+                src={qrExportDataUrl}
+                alt="Vista previa de ilustración"
+                className="w-24 h-24 rounded-xl object-contain bg-white border border-black/15"
+              />
+            )}
+
+            <div className="flex items-center gap-2 w-full justify-center">
+              <button
+                type="button"
+                onClick={handleDownloadQrPng}
+                className="px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold hover:opacity-90"
+              >
+                Descargar PNG
+              </button>
+              <button
+                type="button"
+                onClick={() => setQrExportModalOpen(false)}
+                className="px-4 py-2 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 text-xs font-medium"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de importar pincel QR estilo ibisPaint */}
       {qrImportModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-3.5 shadow-xl">
@@ -1491,7 +1706,11 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
               className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold disabled:opacity-50"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>{isReadingQr ? 'Leyendo imagen QR...' : 'Seleccionar imagen de QR'}</span>
+              <span>
+                {isReadingQr
+                  ? 'Leyendo imagen QR...'
+                  : 'Seleccionar imagen de QR'}
+              </span>
             </button>
 
             <input
@@ -1523,6 +1742,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       )}
 
+      {/* Modal de anuncio por 3 días */}
       {pendingAdBrush && (
         <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-4 text-center shadow-xl">

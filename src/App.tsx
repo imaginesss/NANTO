@@ -34,7 +34,10 @@ import {
   CommunityIllustrationSection,
   CommunityTabId,
 } from './components/sections/CommunityIllustrationSection';
-import { StudioLaunchTarget } from './components/sections/IllustrationStudio';
+import {
+  IllustrationStudio,
+  StudioLaunchTarget,
+} from './components/sections/IllustrationStudio';
 import { TikTokProfileSection } from './components/sections/TikTokProfileSection';
 import { blocksToPlainText } from './lib/nantoUtils';
 import {
@@ -307,11 +310,27 @@ export default function App() {
     });
   }, []);
 
+  const openStudioInHome = useCallback(
+    (openArtId?: string) => {
+      const proj = data.p[data.cur];
+      const chap = proj?.c[data.ch];
+      setStudioLaunchTarget({
+        projectIdx: data.cur,
+        chapterIdx: data.ch,
+        label: proj && chap ? `${proj.t} · ${chap.t}` : undefined,
+        openArtId,
+      });
+      navigate('inicio');
+    },
+    [data.p, data.cur, data.ch, navigate]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setNewProjectOpen(false);
         setGuideOpen(false);
+        setStudioLaunchTarget(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -619,74 +638,100 @@ export default function App() {
 
         {/* Contenido activo */}
         <main className="flex-1 min-w-0 max-w-full overflow-x-hidden px-4 sm:px-6 lg:px-10 pt-5 pb-28 lg:pb-12">
-          {activeSection === 'inicio' && (
-            <>
-              <div className="max-w-5xl w-full mx-auto mb-4">
-                {!guideBannerDismissed ? (
-                  <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <span className="w-9 h-9 rounded-xl bg-accent-gold text-light-on-primary-container inline-flex items-center justify-center shrink-0 mt-0.5">
-                        <Sparkles className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
-                          ¿Es tu primera vez en NANTO?
-                        </p>
-                        <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                          Revisa la guía rápida paso a paso o explora cada sección
-                          por tu cuenta cuando quieras.
-                        </p>
+          {activeSection === 'inicio' &&
+            (studioLaunchTarget ? (
+              <IllustrationStudio
+                launchTarget={studioLaunchTarget}
+                previousSection={sectionHistory[sectionHistory.length - 1] || 'inicio'}
+                onBack={() => {
+                  const prevSec = sectionHistory[sectionHistory.length - 1];
+                  setStudioLaunchTarget(null);
+                  if (prevSec && prevSec !== 'inicio') {
+                    goBackSection();
+                  }
+                }}
+                onNavigate={(sec) => {
+                  setStudioLaunchTarget(null);
+                  navigate(sec);
+                }}
+                onSaveArtwork={(dataUrl, artId) => {
+                  handleInsertIllustrationToChapter(
+                    studioLaunchTarget.projectIdx ?? data.cur,
+                    studioLaunchTarget.chapterIdx ?? data.ch,
+                    dataUrl,
+                    artId
+                  );
+                }}
+              />
+            ) : (
+              <>
+                <div className="max-w-5xl w-full mx-auto mb-4">
+                  {!guideBannerDismissed ? (
+                    <div className="rounded-2xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span className="w-9 h-9 rounded-xl bg-accent-gold text-light-on-primary-container inline-flex items-center justify-center shrink-0 mt-0.5">
+                          <Sparkles className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                            ¿Es tu primera vez en NANTO?
+                          </p>
+                          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                            Revisa la guía rápida paso a paso o explora cada sección
+                            por tu cuenta cuando quieras.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setGuideOpen(true)}
+                          className="px-3.5 py-1.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium hover:opacity-90"
+                        >
+                          Abrir guía
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Ocultar aviso de guía"
+                          onClick={handleDismissGuideBanner}
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
+                  ) : (
+                    <div className="flex justify-end">
                       <button
                         type="button"
                         onClick={() => setGuideOpen(true)}
-                        className="px-3.5 py-1.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-medium hover:opacity-90"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface"
                       >
-                        Abrir guía
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Ocultar aviso de guía"
-                        onClick={handleDismissGuideBanner}
-                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
-                      >
-                        <X className="w-4 h-4" />
+                        <BookOpen className="w-3.5 h-3.5" />
+                        Guía rápida
                       </button>
                     </div>
-                  </div>
-                ) : (
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setGuideOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-accent-gold hover:text-light-on-surface dark:hover:text-dark-on-surface"
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      Guía rápida
-                    </button>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
 
-              <HomeSection
-                todayWords={todayWords}
-                goal={data.goal || 500}
-                streakDays={streakDays}
-                currentProject={currentProject}
-                currentChapter={currentChapter}
-                currentChapterIndex={data.ch}
-                notes={data.x.planificacion}
-                onCycleGoal={cycleGoal}
-                onContinueChapter={() => handleOpenProject(data.cur, data.ch)}
-                onOpenNewProject={() => setNewProjectOpen(true)}
-                onQuickAddNote={handleQuickAddNote}
-                onOpenPlanning={() => navigate('planificacion')}
-              />
-            </>
-          )}
+                <HomeSection
+                  todayWords={todayWords}
+                  goal={data.goal || 500}
+                  streakDays={streakDays}
+                  currentProject={currentProject}
+                  currentChapter={currentChapter}
+                  currentChapterIndex={data.ch}
+                  notes={data.x.planificacion}
+                  onCycleGoal={cycleGoal}
+                  onContinueChapter={() => handleOpenProject(data.cur, data.ch)}
+                  onOpenNewProject={() => setNewProjectOpen(true)}
+                  onOpenStudio={() => openStudioInHome()}
+                  onQuickAddNote={handleQuickAddNote}
+                  onOpenPlanning={() => navigate('planificacion')}
+                />
+              </>
+            ))}
 
           {activeSection === 'biblioteca' && (
             <LibrarySection
@@ -711,17 +756,7 @@ export default function App() {
                 setFocusedCharacterName(name);
                 navigate('personajes');
               }}
-              onOpenStudio={(openArtId) => {
-                const proj = data.p[data.cur];
-                const chap = proj?.c[data.ch];
-                setStudioLaunchTarget({
-                  projectIdx: data.cur,
-                  chapterIdx: data.ch,
-                  label: proj && chap ? `${proj.t} · ${chap.t}` : undefined,
-                  openArtId,
-                });
-                navigate('comunidad');
-              }}
+              onOpenStudio={(openArtId) => openStudioInHome(openArtId)}
               onEditorFocusChange={setEditorFocused}
             />
           )}

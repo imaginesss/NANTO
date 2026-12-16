@@ -55,6 +55,7 @@ export type ThemeModePreference = 'system' | 'light' | 'dark';
 const PALETTE_STORAGE_KEY = 'nanto_palette_theme';
 const MODE_PREF_STORAGE_KEY = 'nanto_theme_mode_pref';
 const GUIDE_BANNER_DISMISSED_KEY = 'nanto_guide_banner_dismissed';
+const SESSION_CACHE_KEY = 'nanto_has_session_v1';
 
 export default function App() {
   const {
@@ -153,6 +154,29 @@ export default function App() {
     isOnline,
     onReplaceLocalData: replaceAllData,
   });
+
+  const [hadCachedSession, setHadCachedSession] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SESSION_CACHE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (!cloudAuth.authReady) return;
+    try {
+      if (cloudAuth.user) {
+        localStorage.setItem(SESSION_CACHE_KEY, '1');
+        setHadCachedSession(true);
+      } else {
+        localStorage.removeItem(SESSION_CACHE_KEY);
+        setHadCachedSession(false);
+      }
+    } catch {
+      // ignora errores de almacenamiento local
+    }
+  }, [cloudAuth.authReady, cloudAuth.user]);
 
   const [activeSection, setActiveSection] = useState<SectionId>('inicio');
   const [sectionHistory, setSectionHistory] = useState<SectionId[]>([]);
@@ -447,7 +471,21 @@ export default function App() {
     });
   };
 
-  if (!cloudAuth.authReady || !cloudAuth.user) {
+  if (!cloudAuth.authReady) {
+    if (hadCachedSession) {
+      return (
+        <div className="min-h-screen w-full flex items-center justify-center bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface">
+          <div className="flex flex-col items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="w-6 h-6 rounded-full border-2 border-accent-gold border-t-transparent animate-spin" />
+            <span>Cargando tu espacio en NANTO…</span>
+          </div>
+        </div>
+      );
+    }
+    return null;
+  }
+
+  if (!cloudAuth.user) {
     return (
       <AuthGate
         authReady={cloudAuth.authReady}
@@ -642,7 +680,9 @@ export default function App() {
             (studioLaunchTarget ? (
               <IllustrationStudio
                 launchTarget={studioLaunchTarget}
-                previousSection={sectionHistory[sectionHistory.length - 1] || 'inicio'}
+                previousSection={
+                  sectionHistory[sectionHistory.length - 1] || 'inicio'
+                }
                 onBack={() => {
                   const prevSec = sectionHistory[sectionHistory.length - 1];
                   setStudioLaunchTarget(null);

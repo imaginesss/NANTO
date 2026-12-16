@@ -1,3 +1,4 @@
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -80,44 +81,44 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     id: 'pen-fade',
     name: 'Pluma Desvanecida',
     category: 'Tinta',
-    size: 8,
-    opacity: 0.95,
+    size: 10,
+    opacity: 1,
     spacing: 0.14,
     hardness: 0.9,
-    stabilizer: 0.35,
+    stabilizer: 0.1,
     source: 'built-in',
   },
   {
     id: 'dip-pen-hard',
     name: 'Estilográfica Firme',
     category: 'Tinta',
-    size: 7,
+    size: 8,
     opacity: 1,
     spacing: 0.12,
     hardness: 0.98,
-    stabilizer: 0.25,
+    stabilizer: 0.1,
     source: 'built-in',
   },
   {
     id: 'airbrush-soft',
     name: 'Aerógrafo Suave',
     category: 'Básico',
-    size: 38,
-    opacity: 0.3,
+    size: 36,
+    opacity: 0.45,
     spacing: 0.18,
     hardness: 0.06,
-    stabilizer: 0.2,
+    stabilizer: 0.1,
     source: 'built-in',
   },
   {
     id: 'marker-felt',
     name: 'Rotulador de Trazo',
     category: 'Básico',
-    size: 20,
-    opacity: 0.7,
+    size: 22,
+    opacity: 0.85,
     spacing: 0.18,
     hardness: 0.75,
-    stabilizer: 0.2,
+    stabilizer: 0.1,
     source: 'built-in',
   },
   {
@@ -125,10 +126,10 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     name: 'Trama Manga / Grit',
     category: 'Textura',
     size: 24,
-    opacity: 0.85,
+    opacity: 0.9,
     spacing: 0.34,
     hardness: 0.85,
-    stabilizer: 0.2,
+    stabilizer: 0.1,
     requiresAd3Days: true,
     source: 'built-in',
   },
@@ -136,11 +137,11 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     id: 'watercolor-bloom',
     name: 'Acuarela Expandida',
     category: 'Textura',
-    size: 42,
-    opacity: 0.35,
+    size: 40,
+    opacity: 0.5,
     spacing: 0.24,
     hardness: 0.2,
-    stabilizer: 0.35,
+    stabilizer: 0.1,
     requiresAd3Days: true,
     source: 'built-in',
   },
@@ -158,10 +159,6 @@ const SWATCHES = [
   '#F48FB1',
   '#8D6E63',
 ];
-
-function distPts(a: DrawPoint, b: DrawPoint): number {
-  return Math.hypot(b.x - a.x, b.y - a.y);
-}
 
 function hsvToHex(h: number, s: number, v: number): string {
   const hue = ((h % 360) + 360) % 360;
@@ -222,11 +219,11 @@ function parseQrBrushPayload(rawPayload: string, fallbackName?: string): CustomB
       id: `qr-${Date.now()}`,
       name,
       category: 'Importado',
-      size: Math.min(85, Math.max(1, Number(parsed.size) || 14)),
-      opacity: Math.min(1, Math.max(0.05, Number(parsed.opacity) || 0.9)),
+      size: Math.min(85, Math.max(2, Number(parsed.size) || 14)),
+      opacity: Math.min(1, Math.max(0.2, Number(parsed.opacity) || 1)),
       spacing: Math.min(1.5, Math.max(0.05, Number(parsed.spacing) || 0.14)),
       hardness: Math.min(1, Math.max(0, Number(parsed.hardness) || 0.8)),
-      stabilizer: Math.min(0.85, Math.max(0, Number(parsed.stabilizer) || 0.4)),
+      stabilizer: Math.min(0.6, Math.max(0, Number(parsed.stabilizer) || 0.1)),
       requiresAd3Days: true,
       source: 'ibispaint-qr',
     };
@@ -240,10 +237,10 @@ function parseQrBrushPayload(rawPayload: string, fallbackName?: string): CustomB
       name: cleanLabel,
       category: 'Importado',
       size: 14,
-      opacity: 0.9,
+      opacity: 1,
       spacing: 0.14,
       hardness: 0.8,
-      stabilizer: 0.4,
+      stabilizer: 0.1,
       requiresAd3Days: true,
       source: 'ibispaint-qr',
     };
@@ -262,7 +259,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const svBoxRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const tipCacheRef = useRef>(new Map());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const qrImageInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -284,7 +280,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     return DEFAULT_BRUSHES;
   });
 
-  // Mapa brushId -> timestamp de expiración (3 días tras ver anuncio)
   const [rentals, setRentals] = useState<Record<string, number>>(() => {
     try {
       const saved = localStorage.getItem(RENTALS_STORAGE_KEY);
@@ -319,20 +314,18 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const [val, setVal] = useState<number>(0.15);
   const [showColorWheel, setShowColorWheel] = useState<boolean>(false);
 
-  const [brushSize, setBrushSize] = useState<number>(8);
-  const [brushOpacity, setBrushOpacity] = useState<number>(0.95);
-  const [stabilizer, setStabilizer] = useState<number>(0.35);
+  const [brushSize, setBrushSize] = useState<number>(10);
+  const [brushOpacity, setBrushOpacity] = useState<number>(1);
+  const [stabilizer, setStabilizer] = useState<number>(0.1);
   const [showBrushDrawer, setShowBrushDrawer] = useState<boolean>(false);
   const [showExtraSliders, setShowExtraSliders] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [zoomPercent, setZoomPercent] = useState<number>(100);
 
-  // Modal de importar pincel con QR (estilo ibisPaint)
   const [qrImportModalOpen, setQrImportModalOpen] = useState<boolean>(false);
   const [qrRawInput, setQrRawInput] = useState<string>('');
   const [cameraActive, setCameraActive] = useState<boolean>(false);
 
-  // Modal de anuncio para desbloquear pincel por 3 días
   const [pendingAdBrush, setPendingAdBrush] = useState<CustomBrush | null>(null);
   const [adSecondsLeft, setAdSecondsLeft] = useState<number>(0);
 
@@ -346,8 +339,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const isPanningRef = useRef<boolean>(false);
   const lastScreenPtRef = useRef<DrawPoint | null>(null);
   const lastCanvasPtRef = useRef<DrawPoint | null>(null);
-  const smoothCanvasPtRef = useRef<DrawPoint | null>(null);
-  const carryDistRef = useRef<number>(0);
 
   const pinchRef = useRef<{
     startDist: number;
@@ -367,7 +358,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     brushSize,
     brushOpacity,
     stabilizer,
-    activeBrush,
   });
   drawConfigRef.current = {
     toolMode,
@@ -375,7 +365,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     brushSize,
     brushOpacity,
     stabilizer,
-    activeBrush,
   };
 
   useEffect(() => {
@@ -461,18 +450,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   }, [rentals]);
 
   useEffect(() => {
-    brushes.forEach((b) => {
-      if (b.tipImageUrl && !tipCacheRef.current.has(b.id)) {
-        const img = new Image();
-        img.src = b.tipImageUrl;
-        img.onload = () => {
-          tipCacheRef.current.set(b.id, img);
-        };
-      }
-    });
-  }, [brushes]);
-
-  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -493,7 +470,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     return () => window.clearTimeout(timer);
   }, [pendingAdBrush, adSecondsLeft]);
 
-  // Escaneo continuo de QR con cámara si el dispositivo soporta BarcodeDetector
   useEffect(() => {
     if (!cameraActive) return;
     let cancelled = false;
@@ -532,11 +508,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
               if (valFound) {
                 const created = parseQrBrushPayload(valFound);
                 setBrushes((prev) => [created, ...prev]);
-                setActiveBrushId(created.id);
-                setToolMode('brush');
-                setBrushSize(created.size);
-                setBrushOpacity(created.opacity);
-                setStabilizer(created.stabilizer);
                 setQrImportModalOpen(false);
                 stopCamera();
                 setPendingAdBrush(created);
@@ -544,7 +515,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
                 return;
               }
             } catch {
-              // continúa escaneando
+              // sigue intentando
             }
           }
           rafId = window.requestAnimationFrame(() => void tick());
@@ -552,7 +523,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         rafId = window.requestAnimationFrame(() => void tick());
       } catch {
         setCameraActive(false);
-        setStatusMsg('No se pudo abrir la cámara; sube la foto del QR o pega el código.');
+        setStatusMsg('Sube la foto del QR o pega el código.');
       }
     };
 
@@ -659,7 +630,8 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const baseName = file.name.replace(/\.(png|jpg|jpeg|webp)$/i, '') || 'Pincel QR ibisPaint';
+    const baseName =
+      file.name.replace(/\.(png|jpg|jpeg|webp)$/i, '') || 'Pincel QR ibisPaint';
 
     try {
       const DetectorCtor = (
@@ -682,7 +654,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         }
       }
     } catch {
-      // fallback a importación directa desde imagen
+      // ignora si no decodifica QR en imagen
     }
 
     const created = parseQrBrushPayload(baseName, baseName);
@@ -712,18 +684,13 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           name,
           category: 'Importado',
           size: Number(parsed.size) || 12,
-          opacity: Math.min(1, Math.max(0.05, Number(parsed.opacity) || 0.85)),
+          opacity: Math.min(1, Math.max(0.2, Number(parsed.opacity) || 1)),
           spacing: Math.min(1.5, Math.max(0.05, Number(parsed.spacing) || 0.14)),
           hardness: Math.min(1, Math.max(0, Number(parsed.hardness) || 0.7)),
           stabilizer: Math.min(
-            0.85,
-            Math.max(0, Number(parsed.stabilizer) || 0.4)
+            0.6,
+            Math.max(0, Number(parsed.stabilizer) || 0.1)
           ),
-          tipImageUrl:
-            typeof parsed.tipImageUrl === 'string' &&
-            parsed.tipImageUrl.startsWith('data:image/')
-              ? parsed.tipImageUrl
-              : undefined,
           requiresAd3Days: true,
           source: 'ibispaint-import',
         };
@@ -745,11 +712,11 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             id: `tip-${Date.now()}`,
             name,
             category: 'Importado',
-            size: 26,
-            opacity: 0.9,
+            size: 24,
+            opacity: 1,
             spacing: 0.18,
             hardness: 0.7,
-            stabilizer: 0.35,
+            stabilizer: 0.1,
             tipImageUrl: url,
             requiresAd3Days: true,
             source: 'image-tip',
@@ -759,10 +726,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           setAdSecondsLeft(4);
         };
         reader.readAsDataURL(file);
-        return;
       }
-
-      setStatusMsg('Usa un .json o imagen (.png / .jpg / .webp).');
     } catch {
       setStatusMsg('No se pudo leer el archivo.');
     }
@@ -809,79 +773,20 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     []
   );
 
-  const stamp = useCallback((ctx: CanvasRenderingContext2D, pt: DrawPoint) => {
+  const configureStrokeStyle = useCallback((ctx: CanvasRenderingContext2D) => {
     const cfg = drawConfigRef.current;
-    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     if (cfg.toolMode === 'eraser') {
-      ctx.globalAlpha = Math.max(0.35, cfg.brushOpacity);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, Math.max(2, cfg.brushSize / 2), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-      return;
-    }
-
-    ctx.globalAlpha = Math.max(0.05, cfg.brushOpacity);
-    const tipImg = tipCacheRef.current.get(cfg.activeBrush.id);
-    const radius = Math.max(2, cfg.brushSize / 2);
-
-    if (tipImg) {
-      ctx.drawImage(
-        tipImg,
-        pt.x - radius,
-        pt.y - radius,
-        cfg.brushSize,
-        cfg.brushSize
-      );
-    } else if (cfg.activeBrush.hardness < 0.85) {
-      const grad = ctx.createRadialGradient(
-        pt.x,
-        pt.y,
-        radius * cfg.activeBrush.hardness * 0.35,
-        pt.x,
-        pt.y,
-        radius
-      );
-      grad.addColorStop(0, cfg.color);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = Math.max(8, cfg.brushSize * 1.5);
     } else {
-      ctx.fillStyle = cfg.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = Math.max(0.15, cfg.brushOpacity);
+      ctx.strokeStyle = cfg.color;
+      ctx.lineWidth = Math.max(2, cfg.brushSize * 1.5);
     }
-    ctx.restore();
   }, []);
-
-  const strokeBetween = useCallback(
-    (ctx: CanvasRenderingContext2D, a: DrawPoint, b: DrawPoint) => {
-      const cfg = drawConfigRef.current;
-      const step = Math.max(
-        2,
-        cfg.brushSize *
-          (cfg.toolMode === 'eraser' ? 0.16 : cfg.activeBrush.spacing || 0.15)
-      );
-      const len = distPts(a, b);
-      if (len <= step) {
-        stamp(ctx, b);
-        return;
-      }
-      let d = carryDistRef.current;
-      while (d <= len) {
-        const t = d / len;
-        stamp(ctx, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-        d += step;
-      }
-      stamp(ctx, b);
-      carryDistRef.current = Math.max(0, d - len);
-    },
-    [stamp]
-  );
 
   const beginStrokeAt = useCallback(
     (clientX: number, clientY: number) => {
@@ -900,11 +805,14 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       if (!pt) return;
       isDrawingRef.current = true;
       lastCanvasPtRef.current = pt;
-      smoothCanvasPtRef.current = pt;
-      carryDistRef.current = 0;
-      stamp(ctx, pt);
+
+      configureStrokeStyle(ctx);
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y);
+      ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
+      ctx.stroke();
     },
-    [stamp, toCanvasCoords]
+    [configureStrokeStyle, toCanvasCoords]
   );
 
   const moveStrokeTo = useCallback(
@@ -928,21 +836,18 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       });
       if (!ctx) return;
 
-      const raw = toCanvasCoords(clientX, clientY);
-      if (!raw) return;
+      const pt = toCanvasCoords(clientX, clientY);
+      if (!pt) return;
 
-      const prevSmooth = smoothCanvasPtRef.current || raw;
-      const stab = drawConfigRef.current.stabilizer;
-      const alpha = Math.max(0.25, 1 - stab * 0.7);
-      const nextSmooth = {
-        x: prevSmooth.x + (raw.x - prevSmooth.x) * alpha,
-        y: prevSmooth.y + (raw.y - prevSmooth.y) * alpha,
-      };
-      smoothCanvasPtRef.current = nextSmooth;
-      strokeBetween(ctx, lastCanvasPtRef.current, nextSmooth);
-      lastCanvasPtRef.current = nextSmooth;
+      configureStrokeStyle(ctx);
+      ctx.beginPath();
+      ctx.moveTo(lastCanvasPtRef.current.x, lastCanvasPtRef.current.y);
+      ctx.lineTo(pt.x, pt.y);
+      ctx.stroke();
+
+      lastCanvasPtRef.current = pt;
     },
-    [applyTransformNow, strokeBetween, toCanvasCoords]
+    [applyTransformNow, configureStrokeStyle, toCanvasCoords]
   );
 
   const finishStroke = useCallback(() => {
@@ -955,8 +860,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     if (isDrawingRef.current) {
       isDrawingRef.current = false;
       lastCanvasPtRef.current = null;
-      smoothCanvasPtRef.current = null;
-      carryDistRef.current = 0;
       pushHistory();
     }
   }, [applyTransformNow, pushHistory]);
@@ -1140,7 +1043,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
               setToolMode((m) => (m === 'pan' ? 'brush' : 'pan'))
             }
             aria-label="Mover lienzo"
-            title="Mover con 1 dedo (o pellizca con 2 dedos)"
             className={`p-2 rounded-full border transition-colors ${
               toolMode === 'pan'
                 ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
@@ -1154,7 +1056,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             type="button"
             onClick={() => setQrImportModalOpen(true)}
             aria-label="Importar pincel con QR de ibisPaint"
-            title="Importar pincel desde QR de ibisPaint"
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold"
           >
             <QrCode className="w-3.5 h-3.5 text-accent-gold" />
@@ -1220,7 +1121,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </button>
       </div>
 
-      {/* Sliders compactos de Tamaño y Opacidad */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-col gap-2">
         <div className="flex items-center gap-2 text-xs">
           <span className="w-10 font-mono text-[11px] text-right shrink-0">
@@ -1261,7 +1161,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             type="button"
             onClick={() =>
               setBrushOpacity((o) =>
-                Math.max(0.05, Number((o - 0.05).toFixed(2)))
+                Math.max(0.15, Number((o - 0.05).toFixed(2)))
               )
             }
             aria-label="Reducir opacidad"
@@ -1271,7 +1171,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           </button>
           <input
             type="range"
-            min={5}
+            min={15}
             max={100}
             value={Math.round(brushOpacity * 100)}
             onChange={(e) => setBrushOpacity(Number(e.target.value) / 100)}
@@ -1296,7 +1196,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             <input
               type="range"
               min={0}
-              max={85}
+              max={60}
               value={Math.round(stabilizer * 100)}
               onChange={(e) => setStabilizer(Number(e.target.value) / 100)}
               className="w-36 accent-[#C5A059]"
@@ -1305,7 +1205,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         )}
       </div>
 
-      {/* Barra inferior: Pincel/Borrador, Color estilo ibisPaint, Ajuste y Pinceles */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <button
@@ -1377,7 +1276,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </div>
 
-      {/* Selector de color estilo ibisPaint */}
       {showColorWheel && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-3">
           <div className="flex items-center justify-between">
@@ -1490,7 +1388,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
-      {/* Cajón de pinceles e importación QR / archivo */}
       {showBrushDrawer && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1564,17 +1461,9 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    {b.tipImageUrl ? (
-                      <img
-                        src={b.tipImageUrl}
-                        alt={b.name}
-                        className="w-8 h-8 rounded-xl object-cover border border-black/15 shrink-0"
-                      />
-                    ) : (
-                      <span className="w-8 h-8 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high inline-flex items-center justify-center shrink-0">
-                        <PenTool className="w-3.5 h-3.5 text-accent-gold" />
-                      </span>
-                    )}
+                    <span className="w-8 h-8 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high inline-flex items-center justify-center shrink-0">
+                      <PenTool className="w-3.5 h-3.5 text-accent-gold" />
+                    </span>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold truncate flex items-center gap-1">
                         <span>{b.name}</span>
@@ -1627,7 +1516,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
-      {/* Modal de importar pincel desde QR de ibisPaint */}
       {qrImportModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-3.5 shadow-xl">
@@ -1649,7 +1537,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             </div>
 
             <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Escanea el QR de ibisPaint con tu cámara, sube una captura del QR o pega su enlace/datos. Luego verás un anuncio para usarlo por <strong>3 días</strong>.
+              Escanea el QR de ibisPaint, sube su captura o pega su código. Tras ver el anuncio dura <strong>3 días</strong>.
             </p>
 
             {cameraActive && (
@@ -1690,18 +1578,13 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
               </button>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium">
-                O pega enlace / JSON del QR de ibisPaint:
-              </label>
-              <input
-                type="text"
-                value={qrRawInput}
-                onChange={(e) => setQrRawInput(e.target.value)}
-                placeholder='Ej: {"name":"Pluma G ibis","size":12,"opacity":0.9}'
-                className="w-full px-3 py-2 rounded-xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs"
-              />
-            </div>
+            <input
+              type="text"
+              value={qrRawInput}
+              onChange={(e) => setQrRawInput(e.target.value)}
+              placeholder='Ej: {"name":"Pluma G ibis","size":12,"opacity":1}'
+              className="w-full px-3 py-2 rounded-xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs"
+            />
 
             <div className="flex justify-end gap-2">
               <button
@@ -1727,7 +1610,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       )}
 
-      {/* Modal de anuncio para desbloquear pincel por 3 días */}
       {pendingAdBrush && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-4 text-center shadow-xl">
@@ -1741,7 +1623,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
               <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {adSecondsLeft > 0
                   ? `Mostrando anuncio... disponible en ${adSecondsLeft}s.`
-                  : 'Listo. Activa el pincel gratis por 3 días; al vencer pedirá otro anuncio.'}
+                  : 'Listo. Activa el pincel por 3 días; al vencer pedirá otro anuncio.'}
               </p>
             </div>
             <div className="flex items-center justify-center gap-2">

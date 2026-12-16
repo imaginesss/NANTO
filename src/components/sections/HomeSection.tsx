@@ -1,4 +1,5 @@
 import React from 'react';
+import { Paintbrush } from 'lucide-react';
 import { Chapter, PlanTuple, Project } from '../../types/nanto';
 import { countWords } from '../../lib/nantoUtils';
 
@@ -13,6 +14,7 @@ interface HomeSectionProps {
   onCycleGoal: () => void;
   onContinueChapter: () => void;
   onOpenNewProject: () => void;
+  onOpenStudio?: () => void;
   onQuickAddNote: () => void;
   onOpenPlanning: () => void;
 }
@@ -28,6 +30,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
   onCycleGoal,
   onContinueChapter,
   onOpenNewProject,
+  onOpenStudio,
   onQuickAddNote,
   onOpenPlanning,
 }) => {
@@ -36,13 +39,26 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
 
   return (
     <div className="max-w-3xl w-full mx-auto flex flex-col gap-8 py-1">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-headline text-4xl sm:text-5xl font-normal tracking-tight text-balance">
-          Hola, a escribir
-        </h1>
-        <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Tu espacio de avance diario y notas rápidas.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-1 min-w-0">
+          <h1 className="font-headline text-4xl sm:text-5xl font-normal tracking-tight text-balance">
+            Hola, a escribir
+          </h1>
+          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Tu espacio de avance diario y notas rápidas.
+          </p>
+        </div>
+
+        {onOpenStudio && (
+          <button
+            type="button"
+            onClick={onOpenStudio}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-accent-gold text-light-on-primary-container text-xs sm:text-sm font-semibold hover:opacity-90 transition-opacity shrink-0"
+          >
+            <Paintbrush className="w-4 h-4" />
+            <span>Ilustrador</span>
+          </button>
+        )}
       </header>
 
       {/* Meta diaria y racha */}

@@ -33,6 +33,20 @@ export type SyncState =
   | 'error'
   | 'quota';
 
+const SESSION_CACHE_KEY = 'nanto_has_session_v1';
+
+function setCachedSessionFlag(active: boolean) {
+  try {
+    if (active) {
+      localStorage.setItem(SESSION_CACHE_KEY, '1');
+    } else {
+      localStorage.removeItem(SESSION_CACHE_KEY);
+    }
+  } catch {
+    // ignora errores de almacenamiento local
+  }
+}
+
 function hasMeaningfulContent(data: NantoData): boolean {
   return (
     data.p.length > 0 ||
@@ -71,8 +85,9 @@ export function useCloudAuth(params: {
 }) {
   const { data, isOnline, onReplaceLocalData } = params;
 
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const initialUser = auth.currentUser ?? null;
+  const [user, setUser] = useState<User | null>(initialUser);
+  const [authReady, setAuthReady] = useState<boolean>(Boolean(initialUser));
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [syncState, setSyncState] = useState<SyncState>('local');
@@ -177,6 +192,7 @@ export function useCloudAuth(params: {
       setAuthReady(true);
       setAuthError(null);
       setPendingMigration(null);
+      setCachedSessionFlag(Boolean(nextUser));
 
       if (!nextUser) {
         inventoryRef.current = createEmptyInventory();
@@ -226,7 +242,6 @@ export function useCloudAuth(params: {
           setSyncState('synced');
           setLastSyncedAt(new Date());
         } else {
-          // Sincronización directa sin detenerse en el cartel de decisión
           setAutoSyncEnabled(true);
           await runSyncNow(nextUser, true);
         }
@@ -251,7 +266,6 @@ export function useCloudAuth(params: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Guardado automático continuo en la nube (privado y público) con debounce corto
   useEffect(() => {
     if (!user || !autoSyncEnabled || pendingMigration) return;
     if (skipNextAutoSyncRef.current) {
@@ -270,7 +284,6 @@ export function useCloudAuth(params: {
     return () => window.clearTimeout(timer);
   }, [data, user, autoSyncEnabled, pendingMigration, isOnline, runSyncNow]);
 
-  // Re-sincronizar al recuperar conexión
   useEffect(() => {
     if (isOnline && user && autoSyncEnabled && syncState === 'offline') {
       void runSyncNow(user, false);
@@ -282,6 +295,7 @@ export function useCloudAuth(params: {
     setAuthError(null);
     try {
       await signInWithPopup(auth, googleProvider);
+      setCachedSessionFlag(true);
     } catch (err) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -311,6 +325,7 @@ export function useCloudAuth(params: {
         } else {
           await signInWithEmailAndPassword(auth, email, password);
         }
+        setCachedSessionFlag(true);
       } catch (err) {
         const code =
           typeof err === 'object' && err !== null && 'code' in err
@@ -343,6 +358,7 @@ export function useCloudAuth(params: {
     setAuthError(null);
     try {
       await signOut(auth);
+      setCachedSessionFlag(false);
     } catch {
       setAuthError('No se pudo cerrar la sesión.');
     } finally {

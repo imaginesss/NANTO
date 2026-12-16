@@ -338,6 +338,9 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
   const historyRef = useRef<ImageData[]>([]);
   const redoRef = useRef<ImageData[]>([]);
+  const strokeStartSnapRef = useRef<ImageData | null>(null);
+  const hasMovedStrokeRef = useRef<boolean>(false);
+  const svDraggingRef = useRef<boolean>(false);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
 
@@ -395,8 +398,8 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const [showExtraSliders, setShowExtraSliders] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [canvasScalePx, setCanvasScalePx] = useState<number>(0.25);
 
-  // Indicador visual en tiempo real del tamaño de pincel o borrador (como ibisPaint)
   const [sizePreviewVisible, setSizePreviewVisible] = useState<boolean>(false);
   const [sizePreviewPos, setSizePreviewPos] = useState<{
     x: number;
@@ -453,8 +456,18 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     stabilizer,
   };
 
+  const syncCanvasScreenRatio = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0) {
+      setCanvasScalePx(rect.width / CANVAS_W);
+    }
+  }, []);
+
   const flashSizeIndicator = useCallback(
     (clientX?: number, clientY?: number) => {
+      syncCanvasScreenRatio();
       const stage = canvasStageRef.current;
       if (
         stage &&
@@ -463,8 +476,8 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       ) {
         const rect = stage.getBoundingClientRect();
         setSizePreviewPos({
-          x: Math.min(rect.width - 12, Math.max(12, clientX - rect.left)),
-          y: Math.min(rect.height - 12, Math.max(12, clientY - rect.top)),
+          x: clientX - rect.left,
+          y: clientY - rect.top,
         });
       } else {
         setSizePreviewPos(null);
@@ -475,9 +488,9 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       }
       sizePreviewTimerRef.current = window.setTimeout(() => {
         setSizePreviewVisible(false);
-      }, 900);
+      }, 800);
     },
-    []
+    [syncCanvasScreenRatio]
   );
 
   useEffect(() => {
@@ -542,9 +555,10 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       syncCanvasSmoothing(scale);
       if (updateZoomText) {
         setZoomPercent(Math.round(scale * 100));
+        syncCanvasScreenRatio();
       }
     },
-    [syncCanvasSmoothing]
+    [syncCanvasScreenRatio, syncCanvasSmoothing]
   );
 
   const stepZoom = useCallback(
@@ -589,7 +603,8 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     redoRef.current = [];
     setCanUndo(false);
     setCanRedo(false);
-  }, []);
+    syncCanvasScreenRatio();
+  }, [syncCanvasScreenRatio]);
 
   useEffect(() => {
     if (!pendingAdBrush || adSecondsLeft <= 0) return;
@@ -901,11 +916,12 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   }, []);
 
   const beginStrokeAt = useCallback(
-    (clientX: number, clientY: number) => {
-      const ctx = canvasRef.current?.getContext('2d', {
+    (clientX: number, clientY: number, deferDot = false) => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d', {
         willReadFrequently: true,
       });
-      if (!ctx) return;
+      if (!canvas || !ctx) return;
 
       if (drawConfigRef.current.toolMode === 'pan') {
         isPanningRef.current = true;
@@ -917,13 +933,17 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       if (!pt) return;
       isDrawingRef.current = true;
       lastCanvasPtRef.current = pt;
+      hasMovedStrokeRef.current = false;
+      strokeStartSnapRef.current = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
       flashSizeIndicator(clientX, clientY);
 
-      configureStrokeStyle(ctx);
-      ctx.beginPath();
-      ctx.moveTo(pt.x, pt.y);
-      ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
-      ctx.stroke();
+      if (!deferDot) {
+        configureStrokeStyle(ctx);
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
+        ctx.stroke();
+      }
     },
     [configureStrokeStyle, flashSizeIndicator, toCanvasCoords]
   );
@@ -951,6 +971,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
       const pt = toCanvasCoords(clientX, clientY);
       if (!pt) return;
+      hasMovedStrokeRef.current = true;
       flashSizeIndicator(clientX, clientY);
 
       configureStrokeStyle(ctx);
@@ -964,6 +985,20 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     [applyTransformNow, configureStrokeStyle, flashSizeIndicator, toCanvasCoords]
   );
 
+  const cancelActiveStrokeForGesture = useCallback(() => {
+    if (!isDrawingRef.current) return;
+    const ctx = canvasRef.current?.getContext('2d', {
+      willReadFrequently: true,
+    });
+    if (ctx && strokeStartSnapRef.current) {
+      ctx.putImageData(strokeStartSnapRef.current, 0, 0);
+    }
+    isDrawingRef.current = false;
+    lastCanvasPtRef.current = null;
+    strokeStartSnapRef.current = null;
+    hasMovedStrokeRef.current = false;
+  }, []);
+
   const finishStroke = useCallback(() => {
     if (isPanningRef.current) {
       isPanningRef.current = false;
@@ -972,11 +1007,24 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       return;
     }
     if (isDrawingRef.current) {
+      const ctx = canvasRef.current?.getContext('2d', {
+        willReadFrequently: true,
+      });
+      if (ctx && !hasMovedStrokeRef.current && lastCanvasPtRef.current) {
+        const pt = lastCanvasPtRef.current;
+        configureStrokeStyle(ctx);
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
+        ctx.stroke();
+      }
       isDrawingRef.current = false;
       lastCanvasPtRef.current = null;
+      strokeStartSnapRef.current = null;
+      hasMovedStrokeRef.current = false;
       pushHistory();
     }
-  }, [applyTransformNow, pushHistory]);
+  }, [applyTransformNow, configureStrokeStyle, pushHistory]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -985,8 +1033,9 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length >= 2) {
         e.preventDefault();
-        isDrawingRef.current = false;
+        cancelActiveStrokeForGesture();
         isPanningRef.current = false;
+        setSizePreviewVisible(false);
         const t0 = e.touches[0];
         const t1 = e.touches[1];
         const startDist = Math.max(
@@ -1008,13 +1057,30 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       if (e.touches.length === 1) {
         e.preventDefault();
         pinchRef.current = null;
-        beginStrokeAt(e.touches[0].clientX, e.touches[0].clientY);
+        beginStrokeAt(e.touches[0].clientX, e.touches[0].clientY, true);
       }
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length >= 2 && pinchRef.current) {
+      if (e.touches.length >= 2) {
         e.preventDefault();
+        cancelActiveStrokeForGesture();
+        if (!pinchRef.current) {
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          pinchRef.current = {
+            startDist: Math.max(
+              12,
+              Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)
+            ),
+            startScale: viewRef.current.scale,
+            startMid: {
+              x: (t0.clientX + t1.clientX) / 2,
+              y: (t0.clientY + t1.clientY) / 2,
+            },
+            startView: { ...viewRef.current },
+          };
+        }
         const t0 = e.touches[0];
         const t1 = e.touches[1];
         const curDist = Math.max(
@@ -1038,19 +1104,17 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           x:
             curMid.x -
             (pinchRef.current.startMid.x - pinchRef.current.startView.x) *
-              scaleRatio +
-            (curMid.x - pinchRef.current.startMid.x),
+              scaleRatio,
           y:
             curMid.y -
             (pinchRef.current.startMid.y - pinchRef.current.startView.y) *
-              scaleRatio +
-            (curMid.y - pinchRef.current.startMid.y),
+              scaleRatio,
         };
         applyTransformNow(false);
         return;
       }
 
-      if (e.touches.length === 1) {
+      if (e.touches.length === 1 && !pinchRef.current) {
         e.preventDefault();
         moveStrokeTo(e.touches[0].clientX, e.touches[0].clientY);
       }
@@ -1077,21 +1141,47 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       canvas.removeEventListener('touchend', onTouchEnd);
       canvas.removeEventListener('touchcancel', onTouchEnd);
     };
-  }, [applyTransformNow, beginStrokeAt, finishStroke, moveStrokeTo]);
+  }, [
+    applyTransformNow,
+    beginStrokeAt,
+    cancelActiveStrokeForGesture,
+    finishStroke,
+    moveStrokeTo,
+  ]);
 
-  const handleSvPointer = (clientX: number, clientY: number) => {
-    const box = svBoxRef.current;
-    if (!box) return;
-    const rect = box.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const nx = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const ny = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-    const nextSat = nx;
-    const nextVal = 1 - ny;
-    setSat(nextSat);
-    setVal(nextVal);
-    commitColor(hsvToHex(hue, nextSat, nextVal));
-  };
+  const updateSvFromClient = useCallback(
+    (clientX: number, clientY: number, currentHue: number) => {
+      const box = svBoxRef.current;
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      const ny = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+      const nextSat = nx;
+      const nextVal = 1 - ny;
+      setSat(nextSat);
+      setVal(nextVal);
+      commitColor(hsvToHex(currentHue, nextSat, nextVal));
+    },
+    [commitColor]
+  );
+
+  useEffect(() => {
+    const onWindowMouseMove = (e: MouseEvent) => {
+      if (svDraggingRef.current) {
+        updateSvFromClient(e.clientX, e.clientY, hue);
+      }
+    };
+    const onWindowMouseUp = () => {
+      svDraggingRef.current = false;
+    };
+    window.addEventListener('mousemove', onWindowMouseMove);
+    window.addEventListener('mouseup', onWindowMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', onWindowMouseMove);
+      window.removeEventListener('mouseup', onWindowMouseUp);
+    };
+  }, [hue, updateSvFromClient]);
 
   const handleColorWheelPointer = (clientX: number, clientY: number) => {
     const ring = wheelRingRef.current;
@@ -1141,14 +1231,14 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     }
   };
 
+  const strokeCanvasWidth =
+    toolMode === 'eraser'
+      ? Math.max(8, brushSize * 1.5)
+      : Math.max(2, brushSize * 1.5);
+
   const activeDiameterPx = Math.max(
-    6,
-    Math.min(
-      240,
-      (toolMode === 'eraser' ? Math.max(8, brushSize * 1.5) : Math.max(2, brushSize * 1.5)) *
-        (zoomPercent / 100) *
-        0.42
-    )
+    4,
+    Math.min(280, strokeCanvasWidth * canvasScalePx)
   );
 
   const hueIndicatorRad = ((hue - 90) * Math.PI) / 180;
@@ -1244,7 +1334,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             ref={canvasRef}
             width={CANVAS_W}
             height={CANVAS_H}
-            onMouseDown={(e) => beginStrokeAt(e.clientX, e.clientY)}
+            onMouseDown={(e) => beginStrokeAt(e.clientX, e.clientY, false)}
             onMouseMove={(e) => moveStrokeTo(e.clientX, e.clientY)}
             onMouseUp={finishStroke}
             onMouseLeave={finishStroke}
@@ -1253,7 +1343,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           />
         </div>
 
-        {/* Anillo guía estilo ibisPaint al ajustar tamaño o dibujar/borrar */}
         {sizePreviewVisible && toolMode !== 'pan' && (
           <div
             style={
@@ -1277,10 +1366,12 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
                 height: `${activeDiameterPx}px`,
                 borderColor: toolMode === 'eraser' ? '#141416' : color,
               }}
-              className="rounded-full border-2 bg-white/15 shadow-[0_0_0_1px_rgba(255,255,255,0.85)] transition-[width,height] duration-75"
+              className="rounded-full border-2 bg-white/15 shadow-[0_0_0_1px_rgba(255,255,255,0.85)]"
             />
             <span className="mt-1 px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-mono">
-              {toolMode === 'eraser' ? `${Math.round(brushSize * 1.5)}px` : `${brushSize}px`}
+              {toolMode === 'eraser'
+                ? `${Math.round(brushSize * 1.5)}px`
+                : `${brushSize}px`}
             </span>
           </div>
         )}
@@ -1331,7 +1422,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </button>
       </div>
 
-      {/* Sliders de tamaño (pincel y borrador) y opacidad */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-col gap-2">
         <div className="flex items-center gap-2 text-xs">
           <span className="w-12 font-mono text-[11px] text-right shrink-0">
@@ -1427,7 +1517,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         )}
       </div>
 
-      {/* Barra inferior */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <button
@@ -1505,7 +1594,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </div>
 
-      {/* Selector de color con círculo cromático estilo ibisPaint */}
       {showColorWheel && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-3">
           <div className="flex items-center justify-between">
@@ -1561,22 +1649,31 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
               <div
                 ref={svBoxRef}
-                onClick={(e) => {
+                onMouseDown={(e) => {
                   e.stopPropagation();
-                  handleSvPointer(e.clientX, e.clientY);
+                  svDraggingRef.current = true;
+                  updateSvFromClient(e.clientX, e.clientY, hue);
                 }}
                 onTouchStart={(e) => {
                   e.stopPropagation();
                   if (e.touches[0]) {
                     e.preventDefault();
-                    handleSvPointer(e.touches[0].clientX, e.touches[0].clientY);
+                    updateSvFromClient(
+                      e.touches[0].clientX,
+                      e.touches[0].clientY,
+                      hue
+                    );
                   }
                 }}
                 onTouchMove={(e) => {
                   e.stopPropagation();
                   if (e.touches[0]) {
                     e.preventDefault();
-                    handleSvPointer(e.touches[0].clientX, e.touches[0].clientY);
+                    updateSvFromClient(
+                      e.touches[0].clientX,
+                      e.touches[0].clientY,
+                      hue
+                    );
                   }
                 }}
                 style={{
@@ -1646,7 +1743,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
-      {/* Cajón de pinceles e importación QR / archivo */}
       {showBrushDrawer && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1775,7 +1871,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
-      {/* Modal de exportación con código QR estilo ibisPaint */}
       {qrExportModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col items-center gap-3.5 text-center shadow-xl">
@@ -1832,7 +1927,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       )}
 
-      {/* Modal de importar pincel QR estilo ibisPaint */}
       {qrImportModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-3.5 shadow-xl">
@@ -1904,7 +1998,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       )}
 
-      {/* Modal de anuncio por 3 días */}
       {pendingAdBrush && (
         <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-4 text-center shadow-xl">

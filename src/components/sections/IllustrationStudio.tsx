@@ -72,7 +72,7 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     opacity: 0.95,
     spacing: 0.14,
     hardness: 0.9,
-    stabilizer: 0.45,
+    stabilizer: 0.4,
     source: 'built-in',
   },
   {
@@ -83,7 +83,7 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     opacity: 1,
     spacing: 0.12,
     hardness: 0.98,
-    stabilizer: 0.35,
+    stabilizer: 0.3,
     source: 'built-in',
   },
   {
@@ -94,7 +94,7 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     opacity: 0.25,
     spacing: 0.18,
     hardness: 0.06,
-    stabilizer: 0.25,
+    stabilizer: 0.2,
     source: 'built-in',
   },
   {
@@ -128,7 +128,7 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     opacity: 0.35,
     spacing: 0.24,
     hardness: 0.2,
-    stabilizer: 0.4,
+    stabilizer: 0.35,
     lockedByAd: true,
     source: 'built-in',
   },
@@ -176,7 +176,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch {
-      // ignora errores
+      // ignora errores de lectura
     }
     return DEFAULT_BRUSHES;
   });
@@ -197,7 +197,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const [color, setColor] = useState<string>('#141416');
   const [brushSize, setBrushSize] = useState<number>(6);
   const [brushOpacity, setBrushOpacity] = useState<number>(0.95);
-  const [stabilizer, setStabilizer] = useState<number>(0.45);
+  const [stabilizer, setStabilizer] = useState<number>(0.4);
   const [showBrushDrawer, setShowBrushDrawer] = useState<boolean>(false);
   const [showExtraSliders, setShowExtraSliders] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
@@ -206,20 +206,19 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const [pendingAdBrush, setPendingAdBrush] = useState<CustomBrush | null>(null);
   const [adSecondsLeft, setAdSecondsLeft] = useState<number>(0);
 
-  // Transformación en ref para mover/zoom con 2 dedos sin trabas
   const viewRef = useRef<{ scale: number; x: number; y: number }>({
     scale: 1,
     x: 0,
     y: 0,
   });
-  const rafRef = useRef<number | null>(null);
 
   const isDrawingRef = useRef<boolean>(false);
   const isPanningRef = useRef<boolean>(false);
-  const lastPtRef = useRef<DrawPoint | null>(null);
-  const smoothPtRef = useRef<DrawPoint | null>(null);
+  const lastScreenPtRef = useRef<DrawPoint | null>(null);
+  const lastCanvasPtRef = useRef<DrawPoint | null>(null);
+  const smoothCanvasPtRef = useRef<DrawPoint | null>(null);
   const carryDistRef = useRef<number>(0);
-  const pointersRef = useRef>(new Map());
+
   const pinchRef = useRef<{
     startDist: number;
     startScale: number;
@@ -238,29 +237,17 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     [unlockedAdIds]
   );
 
-  const applyTransform = useCallback((updateZoomText = false) => {
-    if (rafRef.current !== null) return;
-    rafRef.current = window.requestAnimationFrame(() => {
-      rafRef.current = null;
-      const el = transformRef.current;
-      const { scale, x, y } = viewRef.current;
-      if (el) {
-        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(
-          1
-        )}px, 0) scale(${scale.toFixed(3)})`;
-      }
-      if (updateZoomText) {
-        setZoomPercent(Math.round(scale * 100));
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current);
-      }
-    };
+  const applyTransformNow = useCallback((updateZoomText = false) => {
+    const el = transformRef.current;
+    const { scale, x, y } = viewRef.current;
+    if (el) {
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(
+        1
+      )}px, 0) scale(${scale.toFixed(3)})`;
+    }
+    if (updateZoomText) {
+      setZoomPercent(Math.round(scale * 100));
+    }
   }, []);
 
   useEffect(() => {
@@ -519,10 +506,10 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     (ctx: CanvasRenderingContext2D, pt: DrawPoint) => {
       ctx.save();
       if (toolMode === 'eraser') {
-        ctx.globalAlpha = Math.max(0.25, brushOpacity);
+        ctx.globalAlpha = Math.max(0.3, brushOpacity);
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, Math.max(1, brushSize / 2), 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, Math.max(1.5, brushSize / 2), 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
         return;
@@ -530,7 +517,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
       ctx.globalAlpha = brushOpacity;
       const tipImg = tipCacheRef.current.get(activeBrush.id);
-      const radius = Math.max(1, brushSize / 2);
+      const radius = Math.max(1.5, brushSize / 2);
 
       if (tipImg) {
         ctx.drawImage(tipImg, pt.x - radius, pt.y - radius, brushSize, brushSize);
@@ -582,133 +569,159 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     [activeBrush.spacing, brushSize, stamp, toolMode]
   );
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-    if (!canvas || !ctx) return;
+  const beginStrokeAt = (clientX: number, clientY: number) => {
+    const ctx = canvasRef.current?.getContext('2d', {
+      willReadFrequently: true,
+    });
+    if (!ctx) return;
 
-    canvas.setPointerCapture(e.pointerId);
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (toolMode === 'pan') {
+      isPanningRef.current = true;
+      lastScreenPtRef.current = { x: clientX, y: clientY };
+      return;
+    }
 
-    // 2 dedos: zoom y mover táctil directo
-    if (pointersRef.current.size >= 2) {
+    const pt = toCanvasCoords(clientX, clientY);
+    if (!pt) return;
+    isDrawingRef.current = true;
+    lastCanvasPtRef.current = pt;
+    smoothCanvasPtRef.current = pt;
+    carryDistRef.current = 0;
+    stamp(ctx, pt);
+  };
+
+  const moveStrokeTo = (clientX: number, clientY: number) => {
+    if (isPanningRef.current && lastScreenPtRef.current) {
+      const dx = clientX - lastScreenPtRef.current.x;
+      const dy = clientY - lastScreenPtRef.current.y;
+      lastScreenPtRef.current = { x: clientX, y: clientY };
+      viewRef.current = {
+        ...viewRef.current,
+        x: viewRef.current.x + dx,
+        y: viewRef.current.y + dy,
+      };
+      applyTransformNow(false);
+      return;
+    }
+
+    if (!isDrawingRef.current || !lastCanvasPtRef.current) return;
+    const ctx = canvasRef.current?.getContext('2d', {
+      willReadFrequently: true,
+    });
+    if (!ctx) return;
+
+    const raw = toCanvasCoords(clientX, clientY);
+    if (!raw) return;
+
+    const prevSmooth = smoothCanvasPtRef.current || raw;
+    const alpha = Math.max(0.2, 1 - stabilizer * 0.75);
+    const nextSmooth = {
+      x: prevSmooth.x + (raw.x - prevSmooth.x) * alpha,
+      y: prevSmooth.y + (raw.y - prevSmooth.y) * alpha,
+    };
+    smoothCanvasPtRef.current = nextSmooth;
+    strokeBetween(ctx, lastCanvasPtRef.current, nextSmooth);
+    lastCanvasPtRef.current = nextSmooth;
+  };
+
+  const finishStroke = () => {
+    if (isPanningRef.current) {
+      isPanningRef.current = false;
+      lastScreenPtRef.current = null;
+      applyTransformNow(true);
+      return;
+    }
+    if (isDrawingRef.current) {
+      isDrawingRef.current = false;
+      lastCanvasPtRef.current = null;
+      smoothCanvasPtRef.current = null;
+      carryDistRef.current = 0;
+      pushHistory();
+    }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length >= 2) {
+      e.preventDefault();
       isDrawingRef.current = false;
       isPanningRef.current = false;
-      const pts = Array.from(pointersRef.current.values());
-      const startDist = Math.max(12, distPts(pts[0], pts[1]));
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const startDist = Math.max(
+        12,
+        Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)
+      );
       pinchRef.current = {
         startDist,
         startScale: viewRef.current.scale,
         startMid: {
-          x: (pts[0].x + pts[1].x) / 2,
-          y: (pts[0].y + pts[1].y) / 2,
+          x: (t0.clientX + t1.clientX) / 2,
+          y: (t0.clientY + t1.clientY) / 2,
         },
         startView: { ...viewRef.current },
       };
       return;
     }
 
-    if (toolMode === 'pan' || e.button === 1) {
-      isPanningRef.current = true;
-      lastPtRef.current = { x: e.clientX, y: e.clientY };
-      return;
+    if (e.touches.length === 1) {
+      e.preventDefault();
+      pinchRef.current = null;
+      beginStrokeAt(e.touches[0].clientX, e.touches[0].clientY);
     }
-
-    const pt = toCanvasCoords(e.clientX, e.clientY);
-    if (!pt) return;
-    isDrawingRef.current = true;
-    lastPtRef.current = pt;
-    smoothPtRef.current = pt;
-    carryDistRef.current = 0;
-    stamp(ctx, pt);
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!pointersRef.current.has(e.pointerId)) return;
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    if (pointersRef.current.size >= 2 && pinchRef.current) {
-      const pts = Array.from(pointersRef.current.values());
-      const curDist = Math.max(12, distPts(pts[0], pts[1]));
+  const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length >= 2 && pinchRef.current) {
+      e.preventDefault();
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const curDist = Math.max(
+        12,
+        Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)
+      );
       const curMid = {
-        x: (pts[0].x + pts[1].x) / 2,
-        y: (pts[0].y + pts[1].y) / 2,
+        x: (t0.clientX + t1.clientX) / 2,
+        y: (t0.clientY + t1.clientY) / 2,
       };
       const nextScale = Math.min(
         5,
         Math.max(
-          0.35,
+          0.4,
           pinchRef.current.startScale * (curDist / pinchRef.current.startDist)
         )
       );
       viewRef.current = {
         scale: nextScale,
-        x: pinchRef.current.startView.x + (curMid.x - pinchRef.current.startMid.x),
-        y: pinchRef.current.startView.y + (curMid.y - pinchRef.current.startMid.y),
+        x:
+          pinchRef.current.startView.x +
+          (curMid.x - pinchRef.current.startMid.x),
+        y:
+          pinchRef.current.startView.y +
+          (curMid.y - pinchRef.current.startMid.y),
       };
-      applyTransform(false);
+      applyTransformNow(false);
       return;
     }
 
-    if (isPanningRef.current && lastPtRef.current) {
-      const dx = e.clientX - lastPtRef.current.x;
-      const dy = e.clientY - lastPtRef.current.y;
-      lastPtRef.current = { x: e.clientX, y: e.clientY };
-      viewRef.current = {
-        ...viewRef.current,
-        x: viewRef.current.x + dx,
-        y: viewRef.current.y + dy,
-      };
-      applyTransform(false);
-      return;
+    if (e.touches.length === 1) {
+      e.preventDefault();
+      moveStrokeTo(e.touches[0].clientX, e.touches[0].clientY);
     }
-
-    if (!isDrawingRef.current || !lastPtRef.current) return;
-    const ctx = canvasRef.current?.getContext('2d', {
-      willReadFrequently: true,
-    });
-    if (!ctx) return;
-
-    const raw = toCanvasCoords(e.clientX, e.clientY);
-    if (!raw) return;
-
-    const prevSmooth = smoothPtRef.current || raw;
-    const alpha = Math.max(0.15, 1 - stabilizer * 0.8);
-    const nextSmooth = {
-      x: prevSmooth.x + (raw.x - prevSmooth.x) * alpha,
-      y: prevSmooth.y + (raw.y - prevSmooth.y) * alpha,
-    };
-    smoothPtRef.current = nextSmooth;
-    strokeBetween(ctx, lastPtRef.current, nextSmooth);
-    lastPtRef.current = nextSmooth;
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    pointersRef.current.delete(e.pointerId);
-    if (pointersRef.current.size < 2 && pinchRef.current) {
+  const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length < 2 && pinchRef.current) {
       pinchRef.current = null;
-      applyTransform(true);
+      applyTransformNow(true);
     }
-
-    if (isPanningRef.current) {
-      isPanningRef.current = false;
-      lastPtRef.current = null;
-      applyTransform(true);
-      return;
-    }
-
-    if (isDrawingRef.current) {
-      isDrawingRef.current = false;
-      lastPtRef.current = null;
-      smoothPtRef.current = null;
-      carryDistRef.current = 0;
-      pushHistory();
+    if (e.touches.length === 0) {
+      finishStroke();
     }
   };
 
   const resetView = () => {
     viewRef.current = { scale: 1, x: 0, y: 0 };
-    applyTransform(true);
+    applyTransformNow(true);
   };
 
   const handleSave = () => {
@@ -736,7 +749,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
   return (
     <div className="max-w-4xl w-full mx-auto flex flex-col gap-2 pb-4">
-      {/* Barra superior compacta estilo ibisPaint + NANTO */}
       <header className="flex items-center justify-between gap-1.5 rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-2.5 py-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <button
@@ -799,8 +811,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </header>
 
-      {/* Lienzo central grande y fijo en su marco (2 dedos = zoom y mover) */}
-      <div className="relative w-full h-[52vh] min-h-[300px] rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex items-center justify-center touch-none select-none">
+      <div className="relative w-full h-[50vh] min-h-[290px] rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex items-center justify-center select-none">
         <div
           ref={transformRef}
           style={{ transform: 'translate3d(0px, 0px, 0) scale(1)' }}
@@ -810,15 +821,19 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             ref={canvasRef}
             width={CANVAS_W}
             height={CANVAS_H}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            className="w-[270px] h-[270px] sm:w-[400px] sm:h-[400px] bg-white rounded-lg touch-none"
+            onMouseDown={(e) => beginStrokeAt(e.clientX, e.clientY)}
+            onMouseMove={(e) => moveStrokeTo(e.clientX, e.clientY)}
+            onMouseUp={finishStroke}
+            onMouseLeave={finishStroke}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd}
+            style={{ touchAction: 'none' }}
+            className="w-[260px] h-[260px] sm:w-[390px] sm:h-[390px] bg-white rounded-lg block"
           />
         </div>
 
-        {/* Etiqueta de zoom / centrar y limpiar */}
         <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
           <span className="px-2.5 py-0.5 rounded-full bg-light-surface/90 dark:bg-dark-surface/90 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-[10px] font-mono">
             {zoomPercent}% · 2 dedos
@@ -846,7 +861,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </button>
       </div>
 
-      {/* Sliders compactos de Tamaño y Opacidad (estilo ibisPaint) */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-col gap-2">
         <div className="flex items-center gap-2 text-xs">
           <span className="w-10 font-mono text-[11px] text-right shrink-0">
@@ -929,7 +943,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         )}
       </div>
 
-      {/* Barra inferior estilo ibisPaint: Pincel/Borrador, Color, Ajuste y Pinceles */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <button
@@ -959,7 +972,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           </button>
         </div>
 
-        {/* Selector de color compacto */}
         <div className="flex items-center gap-1 overflow-x-auto max-w-[140px] sm:max-w-none">
           {SWATCHES.slice(0, 6).map((sw) => (
             <button
@@ -1020,7 +1032,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </div>
 
-      {/* Cajón plegable de pinceles e importación */}
       {showBrushDrawer && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1139,7 +1150,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
-      {/* Modal de anuncio para desbloquear pinceles */}
       {pendingAdBrush && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-4 text-center shadow-xl">

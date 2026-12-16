@@ -35,10 +35,10 @@ export interface CustomBrush {
   name: string;
   category: 'Básico' | 'Tinta' | 'Textura' | 'Importado';
   size: number;
-  opacity: number; // 0.05 a 1
-  spacing: number; // 0.05 a 1.5 (fracción del tamaño)
-  hardness: number; // 0 a 1
-  stabilizer: number; // 0 a 0.85
+  opacity: number;
+  spacing: number;
+  hardness: number;
+  stabilizer: number;
   tipImageUrl?: string;
   lockedByAd?: boolean;
   source?: 'built-in' | 'ibispaint-import' | 'image-tip';
@@ -161,13 +161,11 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const tipCacheRef = useRef>(new Map());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Historial de deshacer / rehacer
   const historyRef = useRef<ImageData[]>([]);
   const redoRef = useRef<ImageData[]>([]);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
 
-  // Pinceles y desbloqueo por anuncio
   const [brushes, setBrushes] = useState<CustomBrush[]>(() => {
     try {
       const saved = localStorage.getItem(BRUSHES_STORAGE_KEY);
@@ -201,11 +199,9 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const [showBrushDrawer, setShowBrushDrawer] = useState<boolean>(false);
   const [importFeedback, setImportFeedback] = useState<string>('');
 
-  // Modal de anuncio para desbloquear pincel
   const [pendingAdBrush, setPendingAdBrush] = useState<CustomBrush | null>(null);
   const [adSecondsLeft, setAdSecondsLeft] = useState<number>(0);
 
-  // Zoom y paneo (estilo ibisPaint)
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<DrawPoint>({ x: 0, y: 0 });
   const zoomRef = useRef<number>(1);
@@ -213,7 +209,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   zoomRef.current = zoom;
   panRef.current = pan;
 
-  // Estado de puntero y gestos táctiles de 2 dedos
   const isDrawingRef = useRef<boolean>(false);
   const isPanningRef = useRef<boolean>(false);
   const lastPointRef = useRef<DrawPoint | null>(null);
@@ -238,7 +233,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     [unlockedAdIds]
   );
 
-  // Persistir pinceles
   useEffect(() => {
     try {
       localStorage.setItem(BRUSHES_STORAGE_KEY, JSON.stringify(brushes));
@@ -258,7 +252,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     }
   }, [unlockedAdIds]);
 
-  // Precargar imágenes de puntas de pincel importadas
   useEffect(() => {
     brushes.forEach((b) => {
       if (b.tipImageUrl && !tipCacheRef.current.has(b.id)) {
@@ -271,7 +264,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     });
   }, [brushes]);
 
-  // Inicializar lienzo blanco
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -286,7 +278,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     setCanRedo(false);
   }, []);
 
-  // Temporizador del anuncio recompensado
   useEffect(() => {
     if (!pendingAdBrush || adSecondsLeft <= 0) return;
     const timer = window.setTimeout(() => {
@@ -376,7 +367,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     setImportFeedback(`Pincel "${pendingAdBrush.name}" desbloqueado.`);
   };
 
-  // Importar pinceles estilo ibisPaint (.json de preset o imagen de punta .png/.jpg/.webp)
   const handleImportBrushFile = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -390,8 +380,9 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         const raw = await file.text();
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         const importedName =
-          String(parsed.name || parsed.title || file.name.replace(/\.json$/i, ''))
-            .trim() || 'Pincel ibisPaint';
+          String(
+            parsed.name || parsed.title || file.name.replace(/\.json$/i, '')
+          ).trim() || 'Pincel ibisPaint';
         const newBrush: CustomBrush = {
           id: `imp-${Date.now()}`,
           name: importedName,
@@ -427,7 +418,8 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           const dataUrl = typeof reader.result === 'string' ? reader.result : '';
           if (!dataUrl) return;
           const cleanName =
-            file.name.replace(/\.(png|jpg|jpeg|webp)$/i, '') || 'Punta ibisPaint';
+            file.name.replace(/\.(png|jpg|jpeg|webp)$/i, '') ||
+            'Punta ibisPaint';
           const newBrush: CustomBrush = {
             id: `tip-${Date.now()}`,
             name: cleanName,
@@ -489,7 +481,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     });
   };
 
-  // Convertir coordenadas de pantalla a coordenadas del lienzo teniendo en cuenta zoom y pan
   const clientToCanvas = useCallback(
     (clientX: number, clientY: number): DrawPoint | null => {
       const canvas = canvasRef.current;
@@ -506,7 +497,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     []
   );
 
-  // Estampar un punto del trazo según pincel o borrador
   const stampAt = useCallback(
     (ctx: CanvasRenderingContext2D, pt: DrawPoint) => {
       if (toolMode === 'eraser') {
@@ -529,7 +519,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
       if (tipImg) {
         const half = brushSize / 2;
-        // Tinta de color con la forma de la imagen importada
         const off = document.createElement('canvas');
         off.width = Math.max(8, Math.round(brushSize));
         off.height = Math.max(8, Math.round(brushSize));
@@ -605,12 +594,14 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       y: e.clientY,
     });
 
-    // Gestos con 2 dedos: zoom + paneo estilo ibisPaint
     if (activePointersRef.current.size >= 2) {
       isDrawingRef.current = false;
       isPanningRef.current = false;
       const pts = Array.from(activePointersRef.current.values());
-      const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const dist = Math.max(
+        10,
+        Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
+      );
       pinchStartRef.current = {
         dist,
         zoom: zoomRef.current,
@@ -646,7 +637,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       y: e.clientY,
     });
 
-    // Pinch zoom con 2 dedos
     if (activePointersRef.current.size >= 2 && pinchStartRef.current) {
       const pts = Array.from(activePointersRef.current.values());
       const curDist = Math.max(
@@ -659,12 +649,19 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       };
       const nextZoom = Math.min(
         6,
-        Math.max(0.3, pinchStartRef.current.zoom * (curDist / pinchStartRef.current.dist))
+        Math.max(
+          0.3,
+          pinchStartRef.current.zoom * (curDist / pinchStartRef.current.dist)
+        )
       );
       setZoom(nextZoom);
       setPan({
-        x: pinchStartRef.current.pan.x + (curCenter.x - pinchStartRef.current.center.x),
-        y: pinchStartRef.current.pan.y + (curCenter.y - pinchStartRef.current.center.y),
+        x:
+          pinchStartRef.current.pan.x +
+          (curCenter.x - pinchStartRef.current.center.x),
+        y:
+          pinchStartRef.current.pan.y +
+          (curCenter.y - pinchStartRef.current.center.y),
       });
       return;
     }
@@ -754,7 +751,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
   return (
     <div className="max-w-6xl w-full mx-auto flex flex-col gap-3 pb-24">
-      {/* Cabecera superior con botón Atrás a la izquierda */}
       <header className="flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-4 py-3 shadow-xs">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
@@ -778,7 +774,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           </div>
         </div>
 
-        {/* Acciones de historial y guardado */}
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
@@ -825,7 +820,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </header>
 
-      {/* Barra rápida de herramientas, zoom y paleta */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low/85 dark:bg-dark-surface-container-low/85 px-3.5 py-2.5">
         <div className="flex items-center gap-1.5">
           <button
@@ -866,7 +860,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           </button>
         </div>
 
-        {/* Controles de zoom */}
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -897,7 +890,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           </button>
         </div>
 
-        {/* Colores rápidos */}
         <div className="flex items-center gap-1.5">
           {SWATCHES.map((sw) => (
             <button
@@ -929,7 +921,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </div>
 
-      {/* Sliders rápidos de tamaño, opacidad y estabilizador */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-2xl border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/70 px-4 py-2.5 text-xs">
         <label className="flex items-center justify-between gap-2">
           <span>Tamaño ({brushSize}px)</span>
@@ -968,7 +959,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </label>
       </div>
 
-      {/* Gestor de pinceles estilo ibisPaint + importar + desbloquear por anuncio */}
       {showBrushDrawer && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1084,7 +1074,9 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
                       </button>
                     ) : (
                       !locked &&
-                      b.lockedByAd && <Unlock className="w-3.5 h-3.5 text-emerald-500" />
+                      b.lockedByAd && (
+                        <Unlock className="w-3.5 h-3.5 text-emerald-500" />
+                      )
                     )}
                   </div>
                 </div>
@@ -1094,7 +1086,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
-      {/* Área del lienzo con zoom y paneo táctil */}
       <div
         onWheel={handleWheelZoom}
         className="relative w-full h-[62vh] min-h-[380px] rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-[#232328] overflow-hidden flex items-center justify-center touch-none select-none"
@@ -1118,7 +1109,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           />
         </div>
 
-        {/* Botón rápido limpiar lienzo en esquina inferior derecha */}
         <button
           type="button"
           onClick={handleClearCanvas}
@@ -1129,7 +1119,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </button>
       </div>
 
-      {/* Modal de anuncio recompensado para desbloquear pincel */}
       {pendingAdBrush && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-4 text-center shadow-xl">

@@ -327,8 +327,10 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   onNavigate,
   onSaveArtwork,
 }) => {
+  const canvasStageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const transformRef = useRef<HTMLDivElement | null>(null);
+  const wheelRingRef = useRef<HTMLDivElement | null>(null);
   const svBoxRef = useRef<HTMLDivElement | null>(null);
   const qrExportCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -394,6 +396,14 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [zoomPercent, setZoomPercent] = useState<number>(100);
 
+  // Indicador visual en tiempo real del tamaño de pincel o borrador (como ibisPaint)
+  const [sizePreviewVisible, setSizePreviewVisible] = useState<boolean>(false);
+  const [sizePreviewPos, setSizePreviewPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const sizePreviewTimerRef = useRef<number | null>(null);
+
   const [qrExportModalOpen, setQrExportModalOpen] = useState<boolean>(false);
   const [qrExportDataUrl, setQrExportDataUrl] = useState<string>('');
   const [qrExportCode, setQrExportCode] = useState<string>('');
@@ -442,6 +452,41 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     brushOpacity,
     stabilizer,
   };
+
+  const flashSizeIndicator = useCallback(
+    (clientX?: number, clientY?: number) => {
+      const stage = canvasStageRef.current;
+      if (
+        stage &&
+        typeof clientX === 'number' &&
+        typeof clientY === 'number'
+      ) {
+        const rect = stage.getBoundingClientRect();
+        setSizePreviewPos({
+          x: Math.min(rect.width - 12, Math.max(12, clientX - rect.left)),
+          y: Math.min(rect.height - 12, Math.max(12, clientY - rect.top)),
+        });
+      } else {
+        setSizePreviewPos(null);
+      }
+      setSizePreviewVisible(true);
+      if (sizePreviewTimerRef.current) {
+        window.clearTimeout(sizePreviewTimerRef.current);
+      }
+      sizePreviewTimerRef.current = window.setTimeout(() => {
+        setSizePreviewVisible(false);
+      }, 900);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (sizePreviewTimerRef.current) {
+        window.clearTimeout(sizePreviewTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -657,6 +702,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     setBrushSize(brush.size);
     setBrushOpacity(brush.opacity);
     setStabilizer(brush.stabilizer);
+    flashSizeIndicator();
   };
 
   const claimAdBrush3Days = () => {
@@ -672,6 +718,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     setStabilizer(pendingAdBrush.stabilizer);
     setPendingAdBrush(null);
     setStatusMsg(`"${pendingAdBrush.name}" activo por 3 días.`);
+    flashSizeIndicator();
   };
 
   const handleCreateBrushFromQrText = () => {
@@ -870,6 +917,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       if (!pt) return;
       isDrawingRef.current = true;
       lastCanvasPtRef.current = pt;
+      flashSizeIndicator(clientX, clientY);
 
       configureStrokeStyle(ctx);
       ctx.beginPath();
@@ -877,7 +925,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
       ctx.stroke();
     },
-    [configureStrokeStyle, toCanvasCoords]
+    [configureStrokeStyle, flashSizeIndicator, toCanvasCoords]
   );
 
   const moveStrokeTo = useCallback(
@@ -903,6 +951,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
       const pt = toCanvasCoords(clientX, clientY);
       if (!pt) return;
+      flashSizeIndicator(clientX, clientY);
 
       configureStrokeStyle(ctx);
       ctx.beginPath();
@@ -912,7 +961,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
       lastCanvasPtRef.current = pt;
     },
-    [applyTransformNow, configureStrokeStyle, toCanvasCoords]
+    [applyTransformNow, configureStrokeStyle, flashSizeIndicator, toCanvasCoords]
   );
 
   const finishStroke = useCallback(() => {
@@ -1044,6 +1093,26 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     commitColor(hsvToHex(hue, nextSat, nextVal));
   };
 
+  const handleColorWheelPointer = (clientX: number, clientY: number) => {
+    const ring = wheelRingRef.current;
+    if (!ring) return;
+    const rect = ring.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const outerR = rect.width / 2;
+    const innerR = outerR * 0.66;
+
+    if (dist >= innerR * 0.75) {
+      const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+      const nextHue = Math.round(deg);
+      setHue(nextHue);
+      commitColor(hsvToHex(nextHue, sat, val));
+    }
+  };
+
   const resetView = () => {
     viewRef.current = { scale: 1, x: 0, y: 0 };
     applyTransformNow(true);
@@ -1072,9 +1141,23 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     }
   };
 
+  const activeDiameterPx = Math.max(
+    6,
+    Math.min(
+      240,
+      (toolMode === 'eraser' ? Math.max(8, brushSize * 1.5) : Math.max(2, brushSize * 1.5)) *
+        (zoomPercent / 100) *
+        0.42
+    )
+  );
+
+  const hueIndicatorRad = ((hue - 90) * Math.PI) / 180;
+  const hueMidRadiusPx = 65;
+  const hueThumbX = 76 + Math.cos(hueIndicatorRad) * hueMidRadiusPx;
+  const hueThumbY = 76 + Math.sin(hueIndicatorRad) * hueMidRadiusPx;
+
   return (
     <div className="max-w-4xl w-full mx-auto flex flex-col gap-2.5 pb-4">
-      {/* Barra superior separada y sin encimamientos */}
       <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2">
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -1148,8 +1231,10 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </header>
 
-      {/* Lienzo principal con zoom profundo hasta 3200% */}
-      <div className="relative w-full h-[50vh] min-h-[290px] rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex items-center justify-center select-none">
+      <div
+        ref={canvasStageRef}
+        className="relative w-full h-[50vh] min-h-[290px] rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex items-center justify-center select-none"
+      >
         <div
           ref={transformRef}
           style={{ transform: 'translate3d(0px, 0px, 0) scale(1)' }}
@@ -1167,6 +1252,38 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             className="w-[260px] h-[260px] sm:w-[390px] sm:h-[390px] bg-white rounded-lg block"
           />
         </div>
+
+        {/* Anillo guía estilo ibisPaint al ajustar tamaño o dibujar/borrar */}
+        {sizePreviewVisible && toolMode !== 'pan' && (
+          <div
+            style={
+              sizePreviewPos
+                ? {
+                    left: `${sizePreviewPos.x}px`,
+                    top: `${sizePreviewPos.y}px`,
+                    transform: 'translate(-50%, -50%)',
+                  }
+                : {
+                    left: '50%',
+                    top: '50%',
+                    transform: 'translate(-50%, -50%)',
+                  }
+            }
+            className="pointer-events-none absolute z-10 flex flex-col items-center"
+          >
+            <div
+              style={{
+                width: `${activeDiameterPx}px`,
+                height: `${activeDiameterPx}px`,
+                borderColor: toolMode === 'eraser' ? '#141416' : color,
+              }}
+              className="rounded-full border-2 bg-white/15 shadow-[0_0_0_1px_rgba(255,255,255,0.85)] transition-[width,height] duration-75"
+            />
+            <span className="mt-1 px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-mono">
+              {toolMode === 'eraser' ? `${Math.round(brushSize * 1.5)}px` : `${brushSize}px`}
+            </span>
+          </div>
+        )}
 
         <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
           <span className="px-2.5 py-0.5 rounded-full bg-light-surface/90 dark:bg-dark-surface/90 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-[10px] font-mono">
@@ -1214,15 +1331,20 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </button>
       </div>
 
-      {/* Sliders de tamaño, opacidad y estabilizador */}
+      {/* Sliders de tamaño (pincel y borrador) y opacidad */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-col gap-2">
         <div className="flex items-center gap-2 text-xs">
-          <span className="w-10 font-mono text-[11px] text-right shrink-0">
-            {brushSize}
+          <span className="w-12 font-mono text-[11px] text-right shrink-0">
+            {toolMode === 'eraser'
+              ? `${Math.round(brushSize * 1.5)}px`
+              : `${brushSize}px`}
           </span>
           <button
             type="button"
-            onClick={() => setBrushSize((s) => Math.max(1, s - 1))}
+            onClick={() => {
+              setBrushSize((s) => Math.max(1, s - 1));
+              flashSizeIndicator();
+            }}
             aria-label="Reducir tamaño"
             className="p-1 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60"
           >
@@ -1233,13 +1355,19 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             min={1}
             max={85}
             value={brushSize}
-            onChange={(e) => setBrushSize(Number(e.target.value))}
-            aria-label="Tamaño de pincel"
+            onChange={(e) => {
+              setBrushSize(Number(e.target.value));
+              flashSizeIndicator();
+            }}
+            aria-label="Tamaño de pincel o borrador"
             className="flex-1 accent-[#C5A059]"
           />
           <button
             type="button"
-            onClick={() => setBrushSize((s) => Math.min(85, s + 1))}
+            onClick={() => {
+              setBrushSize((s) => Math.min(85, s + 1));
+              flashSizeIndicator();
+            }}
             aria-label="Aumentar tamaño"
             className="p-1 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant/60 dark:border-dark-outline-variant/60"
           >
@@ -1248,7 +1376,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          <span className="w-10 font-mono text-[11px] text-right shrink-0">
+          <span className="w-12 font-mono text-[11px] text-right shrink-0">
             {Math.round(brushOpacity * 100)}%
           </span>
           <button
@@ -1299,12 +1427,15 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         )}
       </div>
 
-      {/* Barra inferior: Pincel, Borrador, Color ibisPaint, Estabilizador y Pinceles */}
+      {/* Barra inferior */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setToolMode('brush')}
+            onClick={() => {
+              setToolMode('brush');
+              flashSizeIndicator();
+            }}
             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium ${
               toolMode === 'brush'
                 ? 'bg-accent-gold text-light-on-primary-container'
@@ -1317,7 +1448,10 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
           <button
             type="button"
-            onClick={() => setToolMode('eraser')}
+            onClick={() => {
+              setToolMode('eraser');
+              flashSizeIndicator();
+            }}
             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium ${
               toolMode === 'eraser'
                 ? 'bg-accent-gold text-light-on-primary-container'
@@ -1332,7 +1466,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         <button
           type="button"
           onClick={() => setShowColorWheel((v) => !v)}
-          aria-label="Selector de color ibisPaint"
+          aria-label="Círculo cromático ibisPaint"
           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs font-mono"
         >
           <span
@@ -1371,11 +1505,11 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </div>
 
-      {/* Selector de color estilo ibisPaint */}
+      {/* Selector de color con círculo cromático estilo ibisPaint */}
       {showColorWheel && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold">Selector de color</span>
+            <span className="text-xs font-semibold">Círculo cromático</span>
             <button
               type="button"
               onClick={() => setShowColorWheel(false)}
@@ -1385,63 +1519,91 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center justify-items-center">
             <div
-              ref={svBoxRef}
-              onClick={(e) => handleSvPointer(e.clientX, e.clientY)}
+              ref={wheelRingRef}
+              onClick={(e) => handleColorWheelPointer(e.clientX, e.clientY)}
               onTouchStart={(e) => {
                 if (e.touches[0]) {
                   e.preventDefault();
-                  handleSvPointer(e.touches[0].clientX, e.touches[0].clientY);
+                  handleColorWheelPointer(
+                    e.touches[0].clientX,
+                    e.touches[0].clientY
+                  );
                 }
               }}
               onTouchMove={(e) => {
                 if (e.touches[0]) {
                   e.preventDefault();
-                  handleSvPointer(e.touches[0].clientX, e.touches[0].clientY);
+                  handleColorWheelPointer(
+                    e.touches[0].clientX,
+                    e.touches[0].clientY
+                  );
                 }
               }}
               style={{
-                backgroundColor: hsvToHex(hue, 1, 1),
-                backgroundImage:
-                  'linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent)',
+                width: '152px',
+                height: '152px',
+                background:
+                  'conic-gradient(from 0deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)',
                 touchAction: 'none',
               }}
-              className="relative h-32 rounded-2xl border border-black/20 cursor-crosshair overflow-hidden"
+              className="relative rounded-full flex items-center justify-center cursor-pointer shadow-inner"
             >
               <span
                 style={{
-                  left: `${sat * 100}%`,
-                  top: `${(1 - val) * 100}%`,
-                  backgroundColor: color,
+                  left: `${hueThumbX}px`,
+                  top: `${hueThumbY}px`,
+                  backgroundColor: hsvToHex(hue, 1, 1),
                 }}
-                className="w-4 h-4 -ml-2 -mt-2 rounded-full border-2 border-white shadow absolute pointer-events-none"
+                className="w-3.5 h-3.5 -ml-[7px] -mt-[7px] rounded-full border-2 border-white shadow pointer-events-none z-10"
               />
+
+              <div
+                ref={svBoxRef}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleSvPointer(e.clientX, e.clientY);
+                }}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                  if (e.touches[0]) {
+                    e.preventDefault();
+                    handleSvPointer(e.touches[0].clientX, e.touches[0].clientY);
+                  }
+                }}
+                onTouchMove={(e) => {
+                  e.stopPropagation();
+                  if (e.touches[0]) {
+                    e.preventDefault();
+                    handleSvPointer(e.touches[0].clientX, e.touches[0].clientY);
+                  }
+                }}
+                style={{
+                  width: '82px',
+                  height: '82px',
+                  backgroundColor: hsvToHex(hue, 1, 1),
+                  backgroundImage:
+                    'linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent)',
+                  touchAction: 'none',
+                }}
+                className="relative rounded-xl border-2 border-white/85 cursor-crosshair overflow-hidden shadow"
+              >
+                <span
+                  style={{
+                    left: `${sat * 100}%`,
+                    top: `${(1 - val) * 100}%`,
+                    backgroundColor: color,
+                  }}
+                  className="w-3.5 h-3.5 -ml-[7px] -mt-[7px] rounded-full border-2 border-white shadow absolute pointer-events-none"
+                />
+              </div>
             </div>
 
-            <div className="flex flex-col gap-2.5">
-              <label className="flex flex-col gap-1 text-xs">
-                <span>Tono ({hue}°)</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={360}
-                  value={hue}
-                  onChange={(e) => {
-                    const nextHue = Number(e.target.value);
-                    setHue(nextHue);
-                    commitColor(hsvToHex(nextHue, sat, val));
-                  }}
-                  style={{
-                    background:
-                      'linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)',
-                  }}
-                  className="w-full h-3 rounded-full appearance-none cursor-pointer"
-                />
-              </label>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-mono">{color}</span>
+            <div className="w-full flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span>Tono: {hue}°</span>
+                <span className="font-mono">{color}</span>
                 <input
                   type="color"
                   value={color}

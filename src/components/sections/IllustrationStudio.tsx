@@ -1,16 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Check,
   Clock,
+  Copy,
+  Download,
   Eraser,
+  Eye,
+  EyeOff,
   Film,
   Hand,
+  ImagePlus,
   Layers,
   Lock,
   Minus,
+  PaintBucket,
   Paintbrush,
   PenTool,
+  Pipette,
   Play,
   Plus,
   QrCode,
@@ -49,6 +58,13 @@ export interface CustomBrush {
   source?: 'built-in' | 'ibispaint-qr' | 'ibispaint-import' | 'image-tip';
 }
 
+export interface StudioLayerMeta {
+  id: string;
+  name: string;
+  visible: boolean;
+  opacity: number;
+}
+
 export interface IllustrationStudioProps {
   launchTarget?: StudioLaunchTarget | null;
   previousSection?: SectionId;
@@ -57,9 +73,24 @@ export interface IllustrationStudioProps {
   onSaveArtwork?: (dataUrl: string, artId: string) => void;
 }
 
+type StudioToolMode = 'brush' | 'eraser' | 'fill' | 'eyedropper' | 'pan';
+
 interface DrawPoint {
   x: number;
   y: number;
+}
+
+interface LayerSnapshot {
+  id: string;
+  name: string;
+  visible: boolean;
+  opacity: number;
+  imageData: ImageData;
+}
+
+interface HistoryEntry {
+  activeLayerId: string;
+  layers: LayerSnapshot[];
 }
 
 interface BarcodeDetectorLike {
@@ -76,7 +107,7 @@ const MAX_ZOOM_SCALE = 32;
 const MIN_ZOOM_SCALE = 0.25;
 const CANVAS_W = 1024;
 const CANVAS_H = 1024;
-const MAX_HISTORY = 12;
+const MAX_HISTORY = 14;
 
 const DEFAULT_BRUSHES: CustomBrush[] = [
   {
@@ -87,7 +118,7 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     opacity: 1,
     spacing: 0.14,
     hardness: 0.9,
-    stabilizer: 0.1,
+    stabilizer: 0.15,
     source: 'built-in',
   },
   {
@@ -98,7 +129,7 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     opacity: 1,
     spacing: 0.12,
     hardness: 0.98,
-    stabilizer: 0.1,
+    stabilizer: 0.2,
     source: 'built-in',
   },
   {
@@ -120,7 +151,7 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     opacity: 0.85,
     spacing: 0.18,
     hardness: 0.75,
-    stabilizer: 0.1,
+    stabilizer: 0.12,
     source: 'built-in',
   },
   {
@@ -143,7 +174,7 @@ const DEFAULT_BRUSHES: CustomBrush[] = [
     opacity: 0.5,
     spacing: 0.24,
     hardness: 0.2,
-    stabilizer: 0.1,
+    stabilizer: 0.15,
     requiresAd3Days: true,
     source: 'built-in',
   },
@@ -197,6 +228,48 @@ function hsvToHex(h: number, s: number, v: number): string {
       .padStart(2, '0')
       .toUpperCase();
   return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`;
+}
+
+function hexToHsv(hex: string): { h: number; s: number; v: number } {
+  const clean = hex.replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+  return { h: Math.round(h), s, v };
+}
+
+function hexToRgba(hex: string, alpha = 1): [number, number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const r = parseInt(full.slice(0, 2), 16) || 0;
+  const g = parseInt(full.slice(2, 4), 16) || 0;
+  const b = parseInt(full.slice(4, 6), 16) || 0;
+  return [r, g, b, Math.round(Math.min(1, Math.max(0, alpha)) * 255)];
 }
 
 function formatRemaining(expiresAt: number, now: number): string {
@@ -320,6 +393,20 @@ function buildQrMatrix(payload: string): boolean[][] {
   return grid.map((row) => row.map((cell) => Boolean(cell)));
 }
 
+function createOffscreenCanvas(
+  fillWhite = false
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+  const c = document.createElement('canvas');
+  c.width = CANVAS_W;
+  c.height = CANVAS_H;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  if (fillWhite) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  }
+  return { canvas: c, ctx };
+}
+
 export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   launchTarget,
   previousSection,
@@ -334,13 +421,23 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const svBoxRef = useRef<HTMLDivElement | null>(null);
   const qrExportCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const insertImageInputRef = useRef<HTMLInputElement | null>(null);
   const qrImageInputRef = useRef<HTMLInputElement | null>(null);
 
-  const historyRef = useRef<ImageData[]>([]);
-  const redoRef = useRef<ImageData[]>([]);
-  const strokeStartSnapRef = useRef<ImageData | null>(null);
+  const layerCanvasesRef = useRef<Record<string, HTMLCanvasElement>>({});
+  const historyRef = useRef<HistoryEntry[]>([]);
+  const redoRef = useRef<HistoryEntry[]>([]);
+  const strokeStartLayerSnapRef = useRef<ImageData | null>(null);
   const hasMovedStrokeRef = useRef<boolean>(false);
   const svDraggingRef = useRef<boolean>(false);
+
+  const [layers, setLayers] = useState<StudioLayerMeta[]>(() => [
+    { id: 'layer-bg', name: 'Fondo', visible: true, opacity: 1 },
+    { id: 'layer-1', name: 'Capa 1', visible: true, opacity: 1 },
+  ]);
+  const [activeLayerId, setActiveLayerId] = useState<string>('layer-1');
+  const [showLayersPanel, setShowLayersPanel] = useState<boolean>(false);
+
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
 
@@ -352,7 +449,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch {
-      // ignora errores de almacenamiento
+      // ignora errores
     }
     return DEFAULT_BRUSHES;
   });
@@ -384,7 +481,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const [activeBrushId, setActiveBrushId] = useState<string>(
     DEFAULT_BRUSHES[0].id
   );
-  const [toolMode, setToolMode] = useState<'brush' | 'eraser' | 'pan'>('brush');
+  const [toolMode, setToolMode] = useState<StudioToolMode>('brush');
   const [color, setColor] = useState<string>('#141416');
   const [hue, setHue] = useState<number>(0);
   const [sat, setSat] = useState<number>(0.85);
@@ -393,7 +490,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
   const [brushSize, setBrushSize] = useState<number>(10);
   const [brushOpacity, setBrushOpacity] = useState<number>(1);
-  const [stabilizer, setStabilizer] = useState<number>(0.1);
+  const [stabilizer, setStabilizer] = useState<number>(0.15);
   const [showBrushDrawer, setShowBrushDrawer] = useState<boolean>(false);
   const [showExtraSliders, setShowExtraSliders] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
@@ -441,6 +538,11 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     [brushes, activeBrushId]
   );
 
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
+  const activeLayerIdRef = useRef(activeLayerId);
+  activeLayerIdRef.current = activeLayerId;
+
   const drawConfigRef = useRef({
     toolMode,
     color,
@@ -455,6 +557,109 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     brushOpacity,
     stabilizer,
   };
+
+  const getLayerCanvas = useCallback(
+    (layerId: string, fillWhiteIfNew = false): HTMLCanvasElement => {
+      let existing = layerCanvasesRef.current[layerId];
+      if (!existing) {
+        const created = createOffscreenCanvas(fillWhiteIfNew);
+        existing = created.canvas;
+        layerCanvasesRef.current[layerId] = existing;
+      }
+      return existing;
+    },
+    []
+  );
+
+  const compositeAllLayers = useCallback(
+    (targetLayers: StudioLayerMeta[] = layersRef.current) => {
+      const displayCanvas = canvasRef.current;
+      const ctx = displayCanvas?.getContext('2d', {
+        willReadFrequently: true,
+      });
+      if (!displayCanvas || !ctx) return;
+
+      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+      for (const layer of targetLayers) {
+        if (!layer.visible) continue;
+        const lCanvas = layerCanvasesRef.current[layer.id];
+        if (!lCanvas) continue;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, layer.opacity));
+        ctx.drawImage(lCanvas, 0, 0);
+        ctx.restore();
+      }
+    },
+    []
+  );
+
+  const syncHistoryFlags = () => {
+    setCanUndo(historyRef.current.length > 1);
+    setCanRedo(redoRef.current.length > 0);
+  };
+
+  const buildHistoryEntry = useCallback(
+    (
+      nextLayers: StudioLayerMeta[] = layersRef.current,
+      nextActiveId: string = activeLayerIdRef.current
+    ): HistoryEntry => {
+      return {
+        activeLayerId: nextActiveId,
+        layers: nextLayers.map((l) => {
+          const lCanvas = getLayerCanvas(l.id, l.id === 'layer-bg');
+          const lCtx = lCanvas.getContext('2d', {
+            willReadFrequently: true,
+          })!;
+          return {
+            ...l,
+            imageData: lCtx.getImageData(0, 0, CANVAS_W, CANVAS_H),
+          };
+        }),
+      };
+    },
+    [getLayerCanvas]
+  );
+
+  const pushHistory = useCallback(
+    (
+      nextLayers: StudioLayerMeta[] = layersRef.current,
+      nextActiveId: string = activeLayerIdRef.current
+    ) => {
+      const entry = buildHistoryEntry(nextLayers, nextActiveId);
+      historyRef.current = [
+        ...historyRef.current.slice(-(MAX_HISTORY - 1)),
+        entry,
+      ];
+      redoRef.current = [];
+      syncHistoryFlags();
+    },
+    [buildHistoryEntry]
+  );
+
+  const applyHistoryEntry = useCallback(
+    (entry: HistoryEntry) => {
+      const nextMap: Record<string, HTMLCanvasElement> = {};
+      const nextMeta: StudioLayerMeta[] = entry.layers.map((snap) => {
+        const { canvas, ctx } = createOffscreenCanvas(false);
+        ctx.putImageData(snap.imageData, 0, 0);
+        nextMap[snap.id] = canvas;
+        return {
+          id: snap.id,
+          name: snap.name,
+          visible: snap.visible,
+          opacity: snap.opacity,
+        };
+      });
+      layerCanvasesRef.current = nextMap;
+      setLayers(nextMeta);
+      const validActive = nextMeta.some((m) => m.id === entry.activeLayerId)
+        ? entry.activeLayerId
+        : nextMeta[nextMeta.length - 1]?.id || 'layer-1';
+      setActiveLayerId(validActive);
+      compositeAllLayers(nextMeta);
+    },
+    [compositeAllLayers]
+  );
 
   const syncCanvasScreenRatio = useCallback(() => {
     const canvas = canvasRef.current;
@@ -517,10 +722,18 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     [rentals, nowMs]
   );
 
-  const commitColor = useCallback((nextHex: string) => {
+  const commitColor = useCallback((nextHex: string, syncWheel = false) => {
     const clean = nextHex.toUpperCase();
     setColor(clean);
-    setToolMode((m) => (m === 'eraser' ? 'brush' : m));
+    if (syncWheel) {
+      const hsv = hexToHsv(clean);
+      setHue(hsv.h);
+      setSat(hsv.s);
+      setVal(hsv.v);
+    }
+    setToolMode((m) =>
+      m === 'eraser' || m === 'eyedropper' ? 'brush' : m
+    );
     setRecentColors((prev) =>
       [clean, ...prev.filter((c) => c !== clean)].slice(0, 8)
     );
@@ -593,18 +806,23 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   }, [rentals]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-    historyRef.current = [ctx.getImageData(0, 0, CANVAS_W, CANVAS_H)];
+    const initialLayers: StudioLayerMeta[] = [
+      { id: 'layer-bg', name: 'Fondo', visible: true, opacity: 1 },
+      { id: 'layer-1', name: 'Capa 1', visible: true, opacity: 1 },
+    ];
+    layerCanvasesRef.current = {
+      'layer-bg': createOffscreenCanvas(true).canvas,
+      'layer-1': createOffscreenCanvas(false).canvas,
+    };
+    setLayers(initialLayers);
+    setActiveLayerId('layer-1');
+    compositeAllLayers(initialLayers);
+    historyRef.current = [buildHistoryEntry(initialLayers, 'layer-1')];
     redoRef.current = [];
     setCanUndo(false);
     setCanRedo(false);
     syncCanvasScreenRatio();
-  }, [syncCanvasScreenRatio]);
+  }, [buildHistoryEntry, compositeAllLayers, syncCanvasScreenRatio]);
 
   useEffect(() => {
     if (!pendingAdBrush || adSecondsLeft <= 0) return;
@@ -635,59 +853,172 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     }
   }, [qrExportModalOpen, qrExportCode]);
 
-  const syncHistory = () => {
-    setCanUndo(historyRef.current.length > 1);
-    setCanRedo(redoRef.current.length > 0);
+  const handleAddLayer = () => {
+    const nextNum = layers.length + 1;
+    const id = `layer-${Date.now()}`;
+    const newLayer: StudioLayerMeta = {
+      id,
+      name: `Capa ${nextNum}`,
+      visible: true,
+      opacity: 1,
+    };
+    getLayerCanvas(id, false);
+    const nextLayers = [...layers, newLayer];
+    setLayers(nextLayers);
+    setActiveLayerId(id);
+    compositeAllLayers(nextLayers);
+    pushHistory(nextLayers, id);
+    setStatusMsg(`"${newLayer.name}" creada.`);
   };
 
-  const pushHistory = useCallback(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-    if (!canvas || !ctx) return;
-    const snap = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
-    historyRef.current = [...historyRef.current.slice(-(MAX_HISTORY - 1)), snap];
-    redoRef.current = [];
-    syncHistory();
-  }, []);
+  const handleDuplicateLayer = (id: string) => {
+    const srcMeta = layers.find((l) => l.id === id);
+    if (!srcMeta) return;
+    const newId = `layer-${Date.now()}`;
+    const srcCanvas = getLayerCanvas(id, id === 'layer-bg');
+    const { canvas: dupCanvas, ctx: dupCtx } = createOffscreenCanvas(false);
+    dupCtx.drawImage(srcCanvas, 0, 0);
+    layerCanvasesRef.current[newId] = dupCanvas;
+
+    const idx = layers.findIndex((l) => l.id === id);
+    const copyMeta: StudioLayerMeta = {
+      id: newId,
+      name: `${srcMeta.name} copia`,
+      visible: true,
+      opacity: srcMeta.opacity,
+    };
+    const nextLayers = [
+      ...layers.slice(0, idx + 1),
+      copyMeta,
+      ...layers.slice(idx + 1),
+    ];
+    setLayers(nextLayers);
+    setActiveLayerId(newId);
+    compositeAllLayers(nextLayers);
+    pushHistory(nextLayers, newId);
+    setStatusMsg(`Capa "${srcMeta.name}" duplicada.`);
+  };
+
+  const handleDeleteLayer = (id: string) => {
+    if (layers.length <= 1) return;
+    const nextLayers = layers.filter((l) => l.id !== id);
+    delete layerCanvasesRef.current[id];
+    const nextActive =
+      activeLayerId === id
+        ? nextLayers[nextLayers.length - 1].id
+        : activeLayerId;
+    setLayers(nextLayers);
+    setActiveLayerId(nextActive);
+    compositeAllLayers(nextLayers);
+    pushHistory(nextLayers, nextActive);
+    setStatusMsg('Capa eliminada.');
+  };
+
+  const handleMoveLayer = (id: string, dir: -1 | 1) => {
+    const idx = layers.findIndex((l) => l.id === id);
+    const targetIdx = idx + dir;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= layers.length) return;
+    const nextLayers = [...layers];
+    const [moved] = nextLayers.splice(idx, 1);
+    nextLayers.splice(targetIdx, 0, moved);
+    setLayers(nextLayers);
+    compositeAllLayers(nextLayers);
+    pushHistory(nextLayers, activeLayerId);
+  };
+
+  const handleToggleLayerVisible = (id: string) => {
+    const nextLayers = layers.map((l) =>
+      l.id === id ? { ...l, visible: !l.visible } : l
+    );
+    setLayers(nextLayers);
+    compositeAllLayers(nextLayers);
+  };
+
+  const handleLayerOpacityChange = (id: string, opacity: number) => {
+    const nextLayers = layers.map((l) =>
+      l.id === id ? { ...l, opacity } : l
+    );
+    setLayers(nextLayers);
+    compositeAllLayers(nextLayers);
+  };
 
   const handleUndo = () => {
     if (historyRef.current.length <= 1) return;
-    const ctx = canvasRef.current?.getContext('2d', {
-      willReadFrequently: true,
-    });
-    if (!ctx) return;
-    const popped = historyRef.current.pop();
-    if (popped) redoRef.current = [...redoRef.current, popped];
+    const current = historyRef.current.pop();
+    if (current) redoRef.current = [...redoRef.current, current];
     const prev = historyRef.current[historyRef.current.length - 1];
-    if (prev) ctx.putImageData(prev, 0, 0);
-    syncHistory();
+    if (prev) applyHistoryEntry(prev);
+    syncHistoryFlags();
   };
 
   const handleRedo = () => {
     if (redoRef.current.length === 0) return;
-    const ctx = canvasRef.current?.getContext('2d', {
-      willReadFrequently: true,
-    });
-    if (!ctx) return;
     const next = redoRef.current.pop();
     if (next) {
       historyRef.current = [...historyRef.current, next];
-      ctx.putImageData(next, 0, 0);
+      applyHistoryEntry(next);
     }
-    syncHistory();
+    syncHistoryFlags();
   };
 
   const handleClear = () => {
-    const ctx = canvasRef.current?.getContext('2d', {
-      willReadFrequently: true,
-    });
-    if (!ctx) return;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    const targetId = activeLayerIdRef.current;
+    const lCanvas = getLayerCanvas(targetId, targetId === 'layer-bg');
+    const lCtx = lCanvas.getContext('2d', { willReadFrequently: true });
+    if (!lCtx) return;
+    lCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    if (targetId === 'layer-bg') {
+      lCtx.fillStyle = '#FFFFFF';
+      lCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    }
+    compositeAllLayers();
     pushHistory();
+    setStatusMsg('Capa activa limpiada.');
+  };
+
+  const handleInsertImageToCanvas = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const targetId = activeLayerIdRef.current;
+    const lCanvas = getLayerCanvas(targetId, targetId === 'layer-bg');
+    const lCtx = lCanvas.getContext('2d', { willReadFrequently: true });
+    if (!lCtx) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = typeof reader.result === 'string' ? reader.result : '';
+      if (!src) return;
+      const img = new Image();
+      img.onload = () => {
+        const maxW = CANVAS_W * 0.86;
+        const maxH = CANVAS_H * 0.86;
+        const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+        const drawW = Math.round(img.width * ratio);
+        const drawH = Math.round(img.height * ratio);
+        const dx = Math.round((CANVAS_W - drawW) / 2);
+        const dy = Math.round((CANVAS_H - drawH) / 2);
+
+        lCtx.save();
+        lCtx.globalAlpha = 1;
+        lCtx.globalCompositeOperation = 'source-over';
+        lCtx.drawImage(img, dx, dy, drawW, drawH);
+        lCtx.restore();
+        compositeAllLayers();
+        pushHistory();
+        setToolMode('brush');
+        setStatusMsg(`Imagen "${file.name}" añadida a la capa.`);
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleOpenQrExport = () => {
+    compositeAllLayers();
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dataUrl = canvas.toDataURL('image/png');
@@ -697,12 +1028,16 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     setQrExportModalOpen(true);
   };
 
-  const handleDownloadQrPng = () => {
-    if (!qrExportDataUrl) return;
+  const handleDownloadPng = () => {
+    compositeAllLayers();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dataUrl = qrExportDataUrl || canvas.toDataURL('image/png');
     const link = document.createElement('a');
-    link.href = qrExportDataUrl;
+    link.href = dataUrl;
     link.download = `${qrExportCode || 'nanto-ilustracion'}.png`;
     link.click();
+    setStatusMsg('PNG descargado con todas las capas visibles.');
   };
 
   const handleSelectBrush = (brush: CustomBrush) => {
@@ -900,30 +1235,125 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
     []
   );
 
-  const configureStrokeStyle = useCallback((ctx: CanvasRenderingContext2D) => {
-    const cfg = drawConfigRef.current;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    if (cfg.toolMode === 'eraser') {
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = Math.max(8, cfg.brushSize * 1.5);
-    } else {
-      ctx.globalAlpha = Math.max(0.15, cfg.brushOpacity);
-      ctx.strokeStyle = cfg.color;
-      ctx.lineWidth = Math.max(2, cfg.brushSize * 1.5);
-    }
-  }, []);
+  const pickColorAtCanvas = useCallback(
+    (pt: DrawPoint) => {
+      compositeAllLayers();
+      const ctx = canvasRef.current?.getContext('2d', {
+        willReadFrequently: true,
+      });
+      if (!ctx) return;
+      const px = Math.min(CANVAS_W - 1, Math.max(0, Math.round(pt.x)));
+      const py = Math.min(CANVAS_H - 1, Math.max(0, Math.round(pt.y)));
+      const [r, g, b] = ctx.getImageData(px, py, 1, 1).data;
+      const picked = `#${[r, g, b]
+        .map((v) => v.toString(16).padStart(2, '0'))
+        .join('')
+        .toUpperCase()}`;
+      commitColor(picked, true);
+      setStatusMsg(`Color tomado: ${picked}`);
+    },
+    [commitColor, compositeAllLayers]
+  );
+
+  const floodFillAtCanvas = useCallback(
+    (pt: DrawPoint) => {
+      const targetId = activeLayerIdRef.current;
+      const lCanvas = getLayerCanvas(targetId, targetId === 'layer-bg');
+      const lCtx = lCanvas.getContext('2d', { willReadFrequently: true });
+      if (!lCtx) return;
+
+      const startX = Math.min(CANVAS_W - 1, Math.max(0, Math.round(pt.x)));
+      const startY = Math.min(CANVAS_H - 1, Math.max(0, Math.round(pt.y)));
+
+      const img = lCtx.getImageData(0, 0, CANVAS_W, CANVAS_H);
+      const data = img.data;
+      const startIdx = (startY * CANVAS_W + startX) * 4;
+      const sr = data[startIdx];
+      const sg = data[startIdx + 1];
+      const sb = data[startIdx + 2];
+      const sa = data[startIdx + 3];
+
+      const [fr, fg, fb, fa] = hexToRgba(
+        drawConfigRef.current.color,
+        drawConfigRef.current.brushOpacity
+      );
+      const tolerance = 32;
+
+      const matchesStart = (idx: number) =>
+        Math.abs(data[idx] - sr) <= tolerance &&
+        Math.abs(data[idx + 1] - sg) <= tolerance &&
+        Math.abs(data[idx + 2] - sb) <= tolerance &&
+        Math.abs(data[idx + 3] - sa) <= tolerance;
+
+      if (
+        Math.abs(sr - fr) <= 2 &&
+        Math.abs(sg - fg) <= 2 &&
+        Math.abs(sb - fb) <= 2 &&
+        Math.abs(sa - fa) <= 4
+      ) {
+        return;
+      }
+
+      const visited = new Uint8Array(CANVAS_W * CANVAS_H);
+      const stack: number[] = [startX, startY];
+
+      while (stack.length > 0) {
+        const y = stack.pop()!;
+        const x = stack.pop()!;
+        if (x < 0 || x >= CANVAS_W || y < 0 || y >= CANVAS_H) continue;
+        const pos = y * CANVAS_W + x;
+        if (visited[pos]) continue;
+        const idx = pos * 4;
+        if (!matchesStart(idx)) continue;
+
+        visited[pos] = 1;
+        data[idx] = fr;
+        data[idx + 1] = fg;
+        data[idx + 2] = fb;
+        data[idx + 3] = fa;
+
+        stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+      }
+
+      lCtx.putImageData(img, 0, 0);
+      compositeAllLayers();
+      pushHistory();
+      setStatusMsg('Área rellenada en la capa activa.');
+    },
+    [compositeAllLayers, getLayerCanvas, pushHistory]
+  );
+
+  const configureStrokeStyle = useCallback(
+    (ctx: CanvasRenderingContext2D, isBackgroundLayer: boolean) => {
+      const cfg = drawConfigRef.current;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (cfg.toolMode === 'eraser') {
+        ctx.lineWidth = Math.max(8, cfg.brushSize * 1.5);
+        if (isBackgroundLayer) {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = '#FFFFFF';
+        } else {
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = 'rgba(0,0,0,1)';
+        }
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = Math.max(0.15, cfg.brushOpacity);
+        ctx.strokeStyle = cfg.color;
+        ctx.lineWidth = Math.max(2, cfg.brushSize * 1.5);
+      }
+    },
+    []
+  );
 
   const beginStrokeAt = useCallback(
     (clientX: number, clientY: number, deferDot = false) => {
-      const canvas = canvasRef.current;
-      const ctx = canvas?.getContext('2d', {
-        willReadFrequently: true,
-      });
-      if (!canvas || !ctx) return;
+      const mode = drawConfigRef.current.toolMode;
 
-      if (drawConfigRef.current.toolMode === 'pan') {
+      if (mode === 'pan') {
         isPanningRef.current = true;
         lastScreenPtRef.current = { x: clientX, y: clientY };
         return;
@@ -931,21 +1361,58 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
 
       const pt = toCanvasCoords(clientX, clientY);
       if (!pt) return;
+
+      if (mode === 'eyedropper') {
+        pickColorAtCanvas(pt);
+        return;
+      }
+
+      if (mode === 'fill') {
+        floodFillAtCanvas(pt);
+        return;
+      }
+
+      const targetId = activeLayerIdRef.current;
+      const activeMeta = layersRef.current.find((l) => l.id === targetId);
+      if (activeMeta && !activeMeta.visible) {
+        setStatusMsg('Activa la visibilidad de la capa para dibujar.');
+        return;
+      }
+
+      const lCanvas = getLayerCanvas(targetId, targetId === 'layer-bg');
+      const lCtx = lCanvas.getContext('2d', { willReadFrequently: true });
+      if (!lCtx) return;
+
       isDrawingRef.current = true;
       lastCanvasPtRef.current = pt;
       hasMovedStrokeRef.current = false;
-      strokeStartSnapRef.current = ctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
+      strokeStartLayerSnapRef.current = lCtx.getImageData(
+        0,
+        0,
+        CANVAS_W,
+        CANVAS_H
+      );
       flashSizeIndicator(clientX, clientY);
 
       if (!deferDot) {
-        configureStrokeStyle(ctx);
-        ctx.beginPath();
-        ctx.moveTo(pt.x, pt.y);
-        ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
-        ctx.stroke();
+        configureStrokeStyle(lCtx, targetId === 'layer-bg');
+        lCtx.beginPath();
+        lCtx.moveTo(pt.x, pt.y);
+        lCtx.lineTo(pt.x + 0.1, pt.y + 0.1);
+        lCtx.stroke();
+        lCtx.globalCompositeOperation = 'source-over';
+        compositeAllLayers();
       }
     },
-    [configureStrokeStyle, flashSizeIndicator, toCanvasCoords]
+    [
+      compositeAllLayers,
+      configureStrokeStyle,
+      flashSizeIndicator,
+      floodFillAtCanvas,
+      getLayerCanvas,
+      pickColorAtCanvas,
+      toCanvasCoords,
+    ]
   );
 
   const moveStrokeTo = useCallback(
@@ -964,40 +1431,62 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       }
 
       if (!isDrawingRef.current || !lastCanvasPtRef.current) return;
-      const ctx = canvasRef.current?.getContext('2d', {
-        willReadFrequently: true,
-      });
-      if (!ctx) return;
+      const targetId = activeLayerIdRef.current;
+      const lCanvas = getLayerCanvas(targetId, targetId === 'layer-bg');
+      const lCtx = lCanvas.getContext('2d', { willReadFrequently: true });
+      if (!lCtx) return;
 
-      const pt = toCanvasCoords(clientX, clientY);
-      if (!pt) return;
+      const rawPt = toCanvasCoords(clientX, clientY);
+      if (!rawPt) return;
+
+      const stab = Math.min(0.65, Math.max(0, drawConfigRef.current.stabilizer));
+      const blend = 1 - stab * 0.75;
+      const pt: DrawPoint = {
+        x:
+          lastCanvasPtRef.current.x +
+          (rawPt.x - lastCanvasPtRef.current.x) * blend,
+        y:
+          lastCanvasPtRef.current.y +
+          (rawPt.y - lastCanvasPtRef.current.y) * blend,
+      };
+
       hasMovedStrokeRef.current = true;
       flashSizeIndicator(clientX, clientY);
 
-      configureStrokeStyle(ctx);
-      ctx.beginPath();
-      ctx.moveTo(lastCanvasPtRef.current.x, lastCanvasPtRef.current.y);
-      ctx.lineTo(pt.x, pt.y);
-      ctx.stroke();
+      configureStrokeStyle(lCtx, targetId === 'layer-bg');
+      lCtx.beginPath();
+      lCtx.moveTo(lastCanvasPtRef.current.x, lastCanvasPtRef.current.y);
+      lCtx.lineTo(pt.x, pt.y);
+      lCtx.stroke();
+      lCtx.globalCompositeOperation = 'source-over';
 
       lastCanvasPtRef.current = pt;
+      compositeAllLayers();
     },
-    [applyTransformNow, configureStrokeStyle, flashSizeIndicator, toCanvasCoords]
+    [
+      applyTransformNow,
+      compositeAllLayers,
+      configureStrokeStyle,
+      flashSizeIndicator,
+      getLayerCanvas,
+      toCanvasCoords,
+    ]
   );
 
   const cancelActiveStrokeForGesture = useCallback(() => {
     if (!isDrawingRef.current) return;
-    const ctx = canvasRef.current?.getContext('2d', {
-      willReadFrequently: true,
-    });
-    if (ctx && strokeStartSnapRef.current) {
-      ctx.putImageData(strokeStartSnapRef.current, 0, 0);
+    const targetId = activeLayerIdRef.current;
+    const lCanvas = getLayerCanvas(targetId, targetId === 'layer-bg');
+    const lCtx = lCanvas.getContext('2d', { willReadFrequently: true });
+    if (lCtx && strokeStartLayerSnapRef.current) {
+      lCtx.putImageData(strokeStartLayerSnapRef.current, 0, 0);
+      compositeAllLayers();
     }
     isDrawingRef.current = false;
     lastCanvasPtRef.current = null;
-    strokeStartSnapRef.current = null;
+    strokeStartLayerSnapRef.current = null;
     hasMovedStrokeRef.current = false;
-  }, []);
+  }, [compositeAllLayers, getLayerCanvas]);
 
   const finishStroke = useCallback(() => {
     if (isPanningRef.current) {
@@ -1007,24 +1496,32 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       return;
     }
     if (isDrawingRef.current) {
-      const ctx = canvasRef.current?.getContext('2d', {
-        willReadFrequently: true,
-      });
-      if (ctx && !hasMovedStrokeRef.current && lastCanvasPtRef.current) {
+      const targetId = activeLayerIdRef.current;
+      const lCanvas = getLayerCanvas(targetId, targetId === 'layer-bg');
+      const lCtx = lCanvas.getContext('2d', { willReadFrequently: true });
+      if (lCtx && !hasMovedStrokeRef.current && lastCanvasPtRef.current) {
         const pt = lastCanvasPtRef.current;
-        configureStrokeStyle(ctx);
-        ctx.beginPath();
-        ctx.moveTo(pt.x, pt.y);
-        ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
-        ctx.stroke();
+        configureStrokeStyle(lCtx, targetId === 'layer-bg');
+        lCtx.beginPath();
+        lCtx.moveTo(pt.x, pt.y);
+        lCtx.lineTo(pt.x + 0.1, pt.y + 0.1);
+        lCtx.stroke();
+        lCtx.globalCompositeOperation = 'source-over';
+        compositeAllLayers();
       }
       isDrawingRef.current = false;
       lastCanvasPtRef.current = null;
-      strokeStartSnapRef.current = null;
+      strokeStartLayerSnapRef.current = null;
       hasMovedStrokeRef.current = false;
       pushHistory();
     }
-  }, [applyTransformNow, configureStrokeStyle, pushHistory]);
+  }, [
+    applyTransformNow,
+    compositeAllLayers,
+    configureStrokeStyle,
+    getLayerCanvas,
+    pushHistory,
+  ]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1209,12 +1706,13 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   };
 
   const handleSave = () => {
+    compositeAllLayers();
     const canvas = canvasRef.current;
     if (!canvas || !onSaveArtwork) return;
     const dataUrl = canvas.toDataURL('image/png');
     const artId = launchTarget?.openArtId || `art-${Date.now()}`;
     onSaveArtwork(dataUrl, artId);
-    setStatusMsg('Guardado en el proyecto.');
+    setStatusMsg('Guardado en el capítulo.');
   };
 
   const handleBack = () => {
@@ -1230,6 +1728,11 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
       );
     }
   };
+
+  const activeLayerMeta = useMemo(
+    () => layers.find((l) => l.id === activeLayerId) || layers[0],
+    [layers, activeLayerId]
+  );
 
   const strokeCanvasWidth =
     toolMode === 'eraser'
@@ -1247,9 +1750,10 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
   const hueThumbY = 76 + Math.sin(hueIndicatorRad) * hueMidRadiusPx;
 
   return (
-    <div className="max-w-4xl w-full mx-auto flex flex-col gap-2.5 pb-4">
+    <div className="max-w-4xl w-full mx-auto flex flex-col gap-2.5 pb-5">
+      {/* Cabecera */}
       <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2">
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={handleBack}
@@ -1281,7 +1785,38 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <input
+            ref={insertImageInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(e) => void handleInsertImageToCanvas(e)}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => insertImageInputRef.current?.click()}
+            aria-label="Integrar imagen a la capa"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface text-xs font-medium hover:border-accent-gold shrink-0"
+          >
+            <ImagePlus className="w-3.5 h-3.5 text-accent-gold" />
+            <span className="hidden sm:inline">Imagen</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowLayersPanel((v) => !v)}
+            aria-label="Capas del lienzo"
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-medium transition-colors shrink-0 ${
+              showLayersPanel
+                ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
+                : 'border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface hover:border-accent-gold'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>{layers.length}</span>
+          </button>
+
           <button
             type="button"
             onClick={() =>
@@ -1308,6 +1843,15 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             <span>QR</span>
           </button>
 
+          <button
+            type="button"
+            onClick={handleDownloadPng}
+            aria-label="Descargar PNG"
+            className="p-2 rounded-full border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface dark:bg-dark-surface hover:border-accent-gold shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+
           {onSaveArtwork && (
             <button
               type="button"
@@ -1321,6 +1865,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       </header>
 
+      {/* Lienzo principal */}
       <div
         ref={canvasStageRef}
         className="relative w-full h-[50vh] min-h-[290px] rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex items-center justify-center select-none"
@@ -1343,42 +1888,45 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           />
         </div>
 
-        {sizePreviewVisible && toolMode !== 'pan' && (
-          <div
-            style={
-              sizePreviewPos
-                ? {
-                    left: `${sizePreviewPos.x}px`,
-                    top: `${sizePreviewPos.y}px`,
-                    transform: 'translate(-50%, -50%)',
-                  }
-                : {
-                    left: '50%',
-                    top: '50%',
-                    transform: 'translate(-50%, -50%)',
-                  }
-            }
-            className="pointer-events-none absolute z-10 flex flex-col items-center"
-          >
+        {/* Mira de grosor */}
+        {sizePreviewVisible &&
+          (toolMode === 'brush' || toolMode === 'eraser') && (
             <div
-              style={{
-                width: `${activeDiameterPx}px`,
-                height: `${activeDiameterPx}px`,
-                borderColor: toolMode === 'eraser' ? '#141416' : color,
-              }}
-              className="rounded-full border-2 bg-white/15 shadow-[0_0_0_1px_rgba(255,255,255,0.85)]"
-            />
-            <span className="mt-1 px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-mono">
-              {toolMode === 'eraser'
-                ? `${Math.round(brushSize * 1.5)}px`
-                : `${brushSize}px`}
-            </span>
-          </div>
-        )}
+              style={
+                sizePreviewPos
+                  ? {
+                      left: `${sizePreviewPos.x}px`,
+                      top: `${sizePreviewPos.y}px`,
+                      transform: 'translate(-50%, -50%)',
+                    }
+                  : {
+                      left: '50%',
+                      top: '50%',
+                      transform: 'translate(-50%, -50%)',
+                    }
+              }
+              className="pointer-events-none absolute z-10 flex flex-col items-center"
+            >
+              <div
+                style={{
+                  width: `${activeDiameterPx}px`,
+                  height: `${activeDiameterPx}px`,
+                  borderColor: toolMode === 'eraser' ? '#141416' : color,
+                }}
+                className="rounded-full border-2 bg-white/15 shadow-[0_0_0_1px_rgba(255,255,255,0.85)]"
+              />
+              <span className="mt-1 px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-mono">
+                {toolMode === 'eraser'
+                  ? `${Math.round(brushSize * 1.5)}px`
+                  : `${brushSize}px`}
+              </span>
+            </div>
+          )}
 
+        {/* Zoom + capa activa */}
         <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
           <span className="px-2.5 py-0.5 rounded-full bg-light-surface/90 dark:bg-dark-surface/90 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-[10px] font-mono">
-            {zoomPercent}% · máx 3200%
+            {zoomPercent}% · {activeLayerMeta?.name || 'Capa'}
           </span>
 
           <button
@@ -1412,16 +1960,161 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleClear}
-          className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-light-surface/90 dark:bg-dark-surface/90 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-[10px] font-medium hover:border-accent-gold"
-        >
-          <Trash2 className="w-3 h-3" />
-          <span>Limpiar</span>
-        </button>
+        {/* Estado breve / Limpiar */}
+        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
+          <span className="pointer-events-auto">
+            {statusMsg && (
+              <span className="inline-block px-2.5 py-1 rounded-full bg-light-surface/92 dark:bg-dark-surface/92 border border-accent-gold/40 text-[10px] font-medium text-accent-gold">
+                {statusMsg}
+              </span>
+            )}
+          </span>
+
+          <button
+            type="button"
+            onClick={handleClear}
+            className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-light-surface/90 dark:bg-dark-surface/90 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-[10px] font-medium hover:border-accent-gold"
+          >
+            <Trash2 className="w-3 h-3" />
+            <span>Limpiar capa</span>
+          </button>
+        </div>
       </div>
 
+      {/* Panel de capas */}
+      {showLayersPanel && (
+        <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-accent-gold" />
+              Capas ({layers.length})
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleAddLayer}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-accent-gold text-light-on-primary-container text-[11px] font-semibold"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Nueva capa</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLayersPanel(false)}
+                className="p-1 rounded-full hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            {[...layers].reverse().map((layer) => {
+              const revIdx = layers.findIndex((l) => l.id === layer.id);
+              const isSelected = layer.id === activeLayerId;
+              return (
+                <div
+                  key={layer.id}
+                  onClick={() => setActiveLayerId(layer.id)}
+                  className={`flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl border cursor-pointer transition-colors ${
+                    isSelected
+                      ? 'border-accent-gold bg-accent-gold/15'
+                      : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleLayerVisible(layer.id);
+                      }}
+                      aria-label={
+                        layer.visible ? 'Ocultar capa' : 'Mostrar capa'
+                      }
+                      className="p-1 rounded-lg hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+                    >
+                      {layer.visible ? (
+                        <Eye className="w-3.5 h-3.5 text-accent-gold" />
+                      ) : (
+                        <EyeOff className="w-3.5 h-3.5 text-light-on-surface-variant" />
+                      )}
+                    </button>
+                    <span className="text-xs font-semibold truncate">
+                      {layer.name}
+                    </span>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="text-[10px] font-mono w-9 text-right">
+                      {Math.round(layer.opacity * 100)}%
+                    </span>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      value={Math.round(layer.opacity * 100)}
+                      onChange={(e) =>
+                        handleLayerOpacityChange(
+                          layer.id,
+                          Number(e.target.value) / 100
+                        )
+                      }
+                      aria-label={`Opacidad de ${layer.name}`}
+                      className="w-20 accent-[#C5A059]"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={revIdx >= layers.length - 1}
+                      onClick={() => handleMoveLayer(layer.id, 1)}
+                      aria-label="Subir capa"
+                      className="p-1 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 disabled:opacity-30"
+                    >
+                      <ArrowUp className="w-3 h-3" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={revIdx <= 0}
+                      onClick={() => handleMoveLayer(layer.id, -1)}
+                      aria-label="Bajar capa"
+                      className="p-1 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 disabled:opacity-30"
+                    >
+                      <ArrowDown className="w-3 h-3" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicateLayer(layer.id)}
+                      aria-label="Duplicar capa"
+                      className="p-1 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60"
+                    >
+                      <Copy className="w-3 h-3" />
+                    </button>
+
+                    {layers.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLayer(layer.id)}
+                        aria-label="Eliminar capa"
+                        className="p-1 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant/60 hover:text-red-500"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Sliders de tamaño, opacidad y estabilizador */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-col gap-2">
         <div className="flex items-center gap-2 text-xs">
           <span className="w-12 font-mono text-[11px] text-right shrink-0">
@@ -1517,8 +2210,9 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         )}
       </div>
 
+      {/* Barra inferior de herramientas */}
       <div className="rounded-2xl border border-light-outline-variant/65 dark:border-dark-outline-variant/65 bg-light-surface-container-low dark:bg-dark-surface-container-low px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -1549,6 +2243,34 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
           >
             <Eraser className="w-3.5 h-3.5" />
             <span>Borrador</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setToolMode('fill')}
+            aria-label="Relleno de color"
+            title="Relleno de color"
+            className={`p-2 rounded-full border text-xs ${
+              toolMode === 'fill'
+                ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
+                : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant/60 dark:border-dark-outline-variant/60'
+            }`}
+          >
+            <PaintBucket className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setToolMode('eyedropper')}
+            aria-label="Cuentagotas"
+            title="Cuentagotas"
+            className={`p-2 rounded-full border text-xs ${
+              toolMode === 'eyedropper'
+                ? 'bg-accent-gold text-light-on-primary-container border-accent-gold'
+                : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant/60 dark:border-dark-outline-variant/60'
+            }`}
+          >
+            <Pipette className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -1588,12 +2310,13 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
                 : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant/60 dark:border-dark-outline-variant/60'
             }`}
           >
-            <Layers className="w-3.5 h-3.5" />
+            <Paintbrush className="w-3.5 h-3.5" />
             <span>Pinceles</span>
           </button>
         </div>
       </div>
 
+      {/* Círculo cromático */}
       {showColorWheel && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-3">
           <div className="flex items-center justify-between">
@@ -1704,7 +2427,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
                 <input
                   type="color"
                   value={color}
-                  onChange={(e) => commitColor(e.target.value)}
+                  onChange={(e) => commitColor(e.target.value, true)}
                   className="w-8 h-7 rounded cursor-pointer bg-transparent border-0"
                 />
               </div>
@@ -1714,7 +2437,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
                   <button
                     key={rc}
                     type="button"
-                    onClick={() => commitColor(rc)}
+                    onClick={() => commitColor(rc, true)}
                     style={{ backgroundColor: rc }}
                     aria-label={`Color reciente ${rc}`}
                     className="w-5 h-5 rounded-full border border-black/25"
@@ -1729,7 +2452,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
               <button
                 key={sw}
                 type="button"
-                onClick={() => commitColor(sw)}
+                onClick={() => commitColor(sw, true)}
                 style={{ backgroundColor: sw }}
                 aria-label={`Color ${sw}`}
                 className={`w-6 h-6 rounded-full border shrink-0 ${
@@ -1743,6 +2466,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
+      {/* Cajón de pinceles */}
       {showBrushDrawer && (
         <section className="rounded-3xl border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low p-3.5 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1785,12 +2509,6 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
               </button>
             </div>
           </div>
-
-          {statusMsg && (
-            <p className="text-[11px] text-accent-gold font-medium">
-              {statusMsg}
-            </p>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {brushes.map((b) => {
@@ -1871,6 +2589,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </section>
       )}
 
+      {/* Modal QR exportar */}
       {qrExportModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col items-center gap-3.5 text-center shadow-xl">
@@ -1910,7 +2629,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
             <div className="flex items-center gap-2 w-full justify-center">
               <button
                 type="button"
-                onClick={handleDownloadQrPng}
+                onClick={handleDownloadPng}
                 className="px-4 py-2 rounded-full bg-accent-gold text-light-on-primary-container text-xs font-semibold hover:opacity-90"
               >
                 Descargar PNG
@@ -1927,6 +2646,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       )}
 
+      {/* Modal QR importar */}
       {qrImportModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-3.5 shadow-xl">
@@ -1998,6 +2718,7 @@ export const IllustrationStudio: React.FC<IllustrationStudioProps> = ({
         </div>
       )}
 
+      {/* Modal anuncio 3 días */}
       {pendingAdBrush && (
         <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
           <div className="max-w-sm w-full rounded-3xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-5 flex flex-col gap-4 text-center shadow-xl">
